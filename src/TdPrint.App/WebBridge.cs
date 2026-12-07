@@ -36,7 +36,7 @@ internal sealed class WebBridge
         core.WebMessageReceived += OnWebMessageReceived;
     }
 
-    /// <summary>需要窗口或系统外壳的命令（对话框、打开链接、重启、版本号、开机自启）。</summary>
+    /// <summary>需要窗口或系统外壳的命令（对话框、打开链接、重启、版本号、开机自启、窗口贴合内容）。</summary>
     private void RegisterShellCommands()
     {
         var runtime = _app.Runtime;
@@ -55,6 +55,15 @@ internal sealed class WebBridge
         _commands.Register("relaunch", async (_, _) =>
         {
             await _app.RelaunchAsync();
+            return null;
+        });
+        _commands.Register("window_fit_content", args =>
+        {
+            if (_window is MainWindow main)
+            {
+                var root = args.Root;
+                main.FitContentHeight(root.ValueKind == JsonValueKind.Object && root.TryGetProperty("height", out var height) && height.TryGetDouble(out var value) ? value : 0);
+            }
             return null;
         });
         _commands.Register("dialog_open", args => ShowFileDialog(new OpenFileDialog(), args));

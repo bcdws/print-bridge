@@ -4,7 +4,7 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="TdPrint"
         Icon="Assets/tdprint.ico"
-        Width="1180" Height="860" MinWidth="720" MinHeight="560"
+        Width="1000" Height="640" MinWidth="720" MinHeight="300"
         WindowStartupLocation="CenterScreen">
     <wv2:WebView2 x:Name="WebView" />
 </Window>

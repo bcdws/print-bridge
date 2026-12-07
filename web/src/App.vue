@@ -93,6 +93,7 @@ import CliIntegrationRow from '@/components/CliIntegrationRow.vue';
 import StatusDoctorSheet from '@/components/StatusDoctorSheet.vue';
 import { DEFAULT_UI_LANGUAGE, isUiLanguage, setI18nLocale, type UiLanguage } from '@/i18n';
 import { useOnboarding } from '@/onboarding';
+import { fitWindowToContent } from '@/window-fit';
 import {
   TDPRINT_SHOW_CLI,
   TDPRINT_SHOW_REMOTE,
@@ -1216,9 +1217,16 @@ async function changeCliIntegration(action: 'install' | 'uninstall'): Promise<vo
 
 applyTheme(themeMode.value);
 
+const pageRef = ref<HTMLElement | null>(null);
+const pageContentRef = ref<HTMLElement | null>(null);
+let stopWindowFit: (() => void) | undefined;
+
 onMounted(() => {
   // 首次加载页面时，先同步主题监听，再加载异步应用数据。
   setupThemeSync();
+  if (pageRef.value && pageContentRef.value) {
+    stopWindowFit = fitWindowToContent(pageRef.value, pageContentRef.value);
+  }
   void loadConfig();
   void loadAppVersion();
   if (TDPRINT_SHOW_CLI) void loadCliIntegrationStatus();
@@ -1227,12 +1235,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // 设置页面销毁时移除全局媒体查询监听器。
   colorSchemeQuery?.removeEventListener('change', handleSystemThemeChange);
+  stopWindowFit?.();
 });
 </script>
 
 <template>
-  <main class="min-h-screen bg-muted/30 px-4 py-4 text-foreground md:px-6">
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-4">
+  <main ref="pageRef" class="min-h-screen bg-muted/30 p-4 text-foreground">
+    <div ref="pageContentRef" class="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <header
         class="flex flex-col gap-3 border-b bg-background/80 pb-4 md:flex-row md:items-center md:justify-between"
       >
@@ -1335,7 +1344,7 @@ onBeforeUnmount(() => {
 
         <TabsContent value="settings" class="mt-2">
           <Card>
-            <CardContent class="grid gap-3 px-4 pt-2 pb-4">
+            <CardContent class="grid gap-3">
               <div data-tour="print-settings" class="grid gap-3">
                 <div class="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
                   <div class="grid gap-2">
@@ -1544,7 +1553,7 @@ onBeforeUnmount(() => {
 
         <TabsContent v-if="TDPRINT_SHOW_REMOTE" value="remote" class="mt-2">
           <Card>
-            <CardContent data-tour="remote-settings" class="grid gap-5 pt-6">
+            <CardContent data-tour="remote-settings" class="grid gap-5">
               <div class="flex items-center justify-between gap-3">
                 <Label for="remote-enabled">{{ t('enableRemoteTasks') }}</Label>
                 <Switch id="remote-enabled" v-model="config.remote.enabled" />
@@ -1641,7 +1650,7 @@ onBeforeUnmount(() => {
 
         <TabsContent value="website-whitelist" class="mt-2">
           <Card>
-            <CardContent data-tour="website-whitelist" class="grid gap-4 pt-6">
+            <CardContent data-tour="website-whitelist" class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addOrigin">
                 <div class="grid flex-1 gap-1">
                   <Input
@@ -1686,7 +1695,7 @@ onBeforeUnmount(() => {
 
         <TabsContent value="ip-whitelist" class="mt-2">
           <Card>
-            <CardContent data-tour="ip-whitelist" class="grid gap-4 pt-6">
+            <CardContent data-tour="ip-whitelist" class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addAllowedIp">
                 <div class="grid flex-1 gap-1">
                   <Input
@@ -1728,7 +1737,7 @@ onBeforeUnmount(() => {
         <TabsContent value="updates" class="mt-2">
           <div data-tour="about">
             <Card>
-              <CardContent class="grid gap-5 p-5">
+              <CardContent class="grid gap-5">
                 <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
                   <div class="flex min-w-0 items-start gap-3">
                     <img :src="appIcon" alt="" class="mt-1 size-10 rounded-md" />
@@ -1884,7 +1893,7 @@ onBeforeUnmount(() => {
               </div>
             </CardHeader>
             <CardContent class="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.8fr)]">
-              <ScrollArea class="h-[420px] rounded-md border">
+              <ScrollArea class="h-[300px] rounded-md border">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1946,7 +1955,7 @@ onBeforeUnmount(() => {
                     }}
                   </div>
                 </div>
-                <ScrollArea class="h-[360px]">
+                <ScrollArea class="h-[220px]">
                   <div v-if="!selectedTaskJobId" class="px-3 py-8 text-sm text-muted-foreground">
                     {{ t('noSelectedTask') }}
                   </div>
@@ -1990,6 +1999,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="showExportDialog"
+        data-window-fit-overlay
         class="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur-sm"
       >
         <Card class="w-full max-w-lg">
@@ -2069,6 +2079,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="showImportDialog"
+        data-window-fit-overlay
         class="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur-sm"
       >
         <div class="flex max-h-full w-full items-center justify-center">
