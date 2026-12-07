@@ -98,6 +98,7 @@ import {
   TDPRINT_SHOW_REMOTE,
   TDPRINT_SHOW_REPOSITORY_LINKS,
   diagnosticsFileName,
+  errorText,
   exportDiagnostics,
   visibleAllowedIps,
   visibleAllowedOrigins,
@@ -517,8 +518,7 @@ async function downloadDiagnostics(): Promise<void> {
     await exportDiagnostics(path);
     successMessage.value = t('logsDownloaded');
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error ?? '');
-    errorMessage.value = message || t('downloadLogsFailed');
+    errorMessage.value = errorText(error, t('downloadLogsFailed'));
   } finally {
     exportingDiagnostics.value = false;
   }
@@ -540,7 +540,7 @@ async function runExportConfig(): Promise<void> {
     showExportDialog.value = false;
     successMessage.value = t('configExported');
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('exportConfigFailed');
+    errorMessage.value = errorText(error, t('exportConfigFailed'));
   } finally {
     exportingConfig.value = false;
   }
@@ -581,7 +581,7 @@ async function handlePreviewConfigImport(): Promise<void> {
     importPreview.value = await previewConfigImport(importPath.value, importPassword.value);
   } catch (error) {
     importPreview.value = null;
-    importErrorMessage.value = error instanceof Error ? error.message : t('importPreviewFailed');
+    importErrorMessage.value = errorText(error, t('importPreviewFailed'));
   } finally {
     previewingConfigImport.value = false;
   }
@@ -601,7 +601,7 @@ async function handleImportConfig(): Promise<void> {
     showImportDialog.value = false;
     successMessage.value = t('configImported');
   } catch (error) {
-    importErrorMessage.value = error instanceof Error ? error.message : t('importConfigFailed');
+    importErrorMessage.value = errorText(error, t('importConfigFailed'));
   } finally {
     importingConfig.value = false;
   }
@@ -623,7 +623,7 @@ async function loadConfig(): Promise<void> {
     activePort.value = config.value.service.port;
     await Promise.all([refreshPrinters(), refreshTaskHistory()]);
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('loadConfigFailed');
+    errorMessage.value = errorText(error, t('loadConfigFailed'));
   } finally {
     loadingConfig.value = false;
   }
@@ -656,7 +656,7 @@ async function refreshPrinters(): Promise<void> {
   } catch (error) {
     printers.value = [];
     papers.value = [];
-    errorMessage.value = error instanceof Error ? error.message : t('refreshPrintersFailed');
+    errorMessage.value = errorText(error, t('refreshPrintersFailed'));
   } finally {
     loadingPrinters.value = false;
   }
@@ -676,7 +676,7 @@ async function refreshPapers(): Promise<void> {
     papers.value = await fetchPapers(config.value.printing.default_printer);
   } catch (error) {
     papers.value = [];
-    errorMessage.value = error instanceof Error ? error.message : t('refreshPapersFailed');
+    errorMessage.value = errorText(error, t('refreshPapersFailed'));
   } finally {
     loadingPapers.value = false;
   }
@@ -713,7 +713,7 @@ async function persistConfig(): Promise<void> {
     }
     successMessage.value = t('settingsSaved');
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('saveOrRestartFailed');
+    errorMessage.value = errorText(error, t('saveOrRestartFailed'));
   } finally {
     saving.value = false;
   }
@@ -730,7 +730,7 @@ async function handleTestRemoteConnection(): Promise<void> {
     await testRemoteConnection(config.value);
     successMessage.value = t('remoteConnectionPassed');
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('remoteConnectionFailed');
+    errorMessage.value = errorText(error, t('remoteConnectionFailed'));
   } finally {
     testingRemote.value = false;
   }
@@ -747,7 +747,7 @@ async function handleTestPrint(): Promise<void> {
     await printTestPage(config.value);
     successMessage.value = t('testPrintSubmitted');
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('testPrintFailed');
+    errorMessage.value = errorText(error, t('testPrintFailed'));
   } finally {
     testingPrint.value = false;
   }
@@ -776,7 +776,7 @@ async function refreshTaskHistory(): Promise<void> {
     }
   } catch (error) {
     if (requestId !== taskHistoryRequestId) return;
-    errorMessage.value = error instanceof Error ? error.message : t('taskHistoryLoadFailed');
+    errorMessage.value = errorText(error, t('taskHistoryLoadFailed'));
   } finally {
     if (requestId === taskHistoryRequestId) {
       loadingTaskHistory.value = false;
@@ -799,7 +799,7 @@ async function selectTask(jobId: string): Promise<void> {
     errorMessage.value = '';
   } catch (error) {
     if (requestId !== taskEventsRequestId || selectedTaskJobId.value !== jobId) return;
-    errorMessage.value = error instanceof Error ? error.message : t('taskStatusLoadFailed');
+    errorMessage.value = errorText(error, t('taskStatusLoadFailed'));
   } finally {
     if (requestId === taskEventsRequestId && selectedTaskJobId.value === jobId) {
       loadingTaskEvents.value = false;
@@ -831,7 +831,7 @@ async function handleClearTaskHistory(): Promise<void> {
     successMessage.value = t('taskHistoryCleared');
   } catch (error) {
     confirmingClearTaskHistory.value = false;
-    errorMessage.value = error instanceof Error ? error.message : t('taskHistoryClearFailed');
+    errorMessage.value = errorText(error, t('taskHistoryClearFailed'));
   } finally {
     clearingTaskHistory.value = false;
   }
@@ -857,7 +857,7 @@ async function persistWhitelistChanges(
     return true;
   } catch (error) {
     config.value.security = previousSecurity;
-    errorMessage.value = error instanceof Error ? error.message : t('saveOrRestartFailed');
+    errorMessage.value = errorText(error, t('saveOrRestartFailed'));
     return false;
   } finally {
     savingWhitelist.value = false;
@@ -1114,7 +1114,7 @@ async function checkForUpdate(): Promise<void> {
     updateMessage.value = `${t('updateAvailablePrefix')}${update.version}`;
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('checkUpdateFailed');
+    updateMessage.value = errorText(error, t('checkUpdateFailed'));
   }
 }
 
@@ -1137,7 +1137,7 @@ async function installAvailableUpdate(): Promise<void> {
     updateMessage.value = t('updateInstalled');
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('installUpdateFailed');
+    updateMessage.value = errorText(error, t('installUpdateFailed'));
   }
 }
 
@@ -1147,7 +1147,7 @@ async function restartAfterUpdate(): Promise<void> {
     await relaunchApp();
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('restartAppFailed');
+    updateMessage.value = errorText(error, t('restartAppFailed'));
   }
 }
 
@@ -1157,7 +1157,7 @@ async function openGitHubRepository(): Promise<void> {
     await openUrl(GITHUB_REPOSITORY_URL);
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('openGithubFailed');
+    updateMessage.value = errorText(error, t('openGithubFailed'));
   }
 }
 
@@ -1167,7 +1167,7 @@ async function openReleaseNotes(): Promise<void> {
     await openUrl(GITHUB_RELEASES_URL);
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('openReleaseNotesFailed');
+    updateMessage.value = errorText(error, t('openReleaseNotesFailed'));
   }
 }
 
@@ -1177,7 +1177,7 @@ async function openUpstreamRepository(): Promise<void> {
     await openUrl(UPSTREAM_REPOSITORY_URL);
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('openGithubFailed');
+    updateMessage.value = errorText(error, t('openGithubFailed'));
   }
 }
 
@@ -1187,7 +1187,7 @@ async function openLicenseFile(): Promise<void> {
     await openUrl(`${UPSTREAM_REPOSITORY_URL}/blob/main/LICENSE`);
   } catch (error) {
     updateStatus.value = 'error';
-    updateMessage.value = error instanceof Error ? error.message : t('openGithubFailed');
+    updateMessage.value = errorText(error, t('openGithubFailed'));
   }
 }
 
@@ -1195,7 +1195,7 @@ async function loadCliIntegrationStatus(): Promise<void> {
   try {
     cliIntegrationStatus.value = await getCliIntegrationStatus();
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('cliOperationFailed');
+    errorMessage.value = errorText(error, t('cliOperationFailed'));
   }
 }
 
@@ -1208,7 +1208,7 @@ async function changeCliIntegration(action: 'install' | 'uninstall'): Promise<vo
       action === 'install' ? await installCliIntegration() : await uninstallCliIntegration();
     successMessage.value = t(action === 'install' ? 'cliInstalled' : 'cliUninstalled');
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : t('cliOperationFailed');
+    errorMessage.value = errorText(error, t('cliOperationFailed'));
   } finally {
     changingCliIntegration.value = false;
   }

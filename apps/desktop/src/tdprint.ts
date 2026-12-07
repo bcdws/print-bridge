@@ -68,3 +68,31 @@ export function diagnosticsFileName(now: Date = new Date()): string {
 export function exportDiagnostics(path: string): Promise<number> {
   return invoke<number>('tdprint_export_diagnostics', { path });
 }
+
+/**
+ * 取出可显示的错误信息。Tauri 命令失败时返回的是 `{ kind, message }` 普通对象或字符串，
+ * 不是 Error 实例；只判断 `instanceof Error` 会把真实原因吞掉，只剩兜底文案。
+ * 有具体原因时显示为「兜底文案：原因」，否则只显示兜底文案。
+ */
+export function errorText(error: unknown, fallback: string): string {
+  const detail = errorDetail(error);
+  if (!detail || detail === fallback) return fallback;
+  const separator = /[一-鿿]/.test(fallback) ? '：' : ': ';
+  return `${fallback}${separator}${detail}`;
+}
+
+function errorDetail(error: unknown): string {
+  if (typeof error === 'string') return error.trim();
+  if (error instanceof Error) return error.message.trim();
+  if (error && typeof error === 'object') {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string') return message.trim();
+    try {
+      const json = JSON.stringify(error);
+      return json === '{}' ? '' : json;
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}

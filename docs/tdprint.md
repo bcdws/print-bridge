@@ -12,6 +12,7 @@
 | 禁用 Office 打印 | `tdprint_policy.rs`，调用点 `office.rs` |
 | 日志限制、诊断日志导出 | `src-tauri/src/tdprint.rs`，调用点 `lib.rs` |
 | 界面隐藏远程任务、命令行工具、GitHub 跳转、内置白名单及相关状态检测项 | `tdprint.ts`，调用点 `App.vue`、`StatusDoctorSheet.vue` |
+| 报错显示后端返回的具体原因（上游只认 `Error` 实例，Tauri 命令错误只剩兜底文案） | `tdprint.ts` 的 `errorText`，调用点 `App.vue` |
 | 不附带命令行工具，附带许可证文件 | `tauri.windows.conf.json` |
 | 发版与试构建 | `release-windows.yml`、`build-windows.yml`、`scripts/tdprint-*.mjs`、`tauri.test-build.conf.json` |
 | 中文 README | `README.md` |
