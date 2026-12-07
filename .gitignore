@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+node_modules/
+web/dist/
+src/TdPrint.App/wwwroot/
+publish/
+Releases/

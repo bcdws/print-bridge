@@ -1,0 +1,131 @@
+# 交接文档
+
+更新于 2026-12-07。
+
+## 背景
+
+旧版 TdPrint 是 `bcdws/print-bridge`：Tauri 2 + Rust + Vue 3，fork 自 vergil-lai/print-bridge，最新发布版本 v0.2.11。它在 WSL 里的路径是 `/home/zx/work/print-bridge`，下文称"旧仓库"。旧版有两个问题：
+
+1. **Rust 编译太慢**：改一行要等几分钟，Windows 安装包只能走 CI 构建。
+2. **部分标签机驱动选不到纸张**：现场一台 `LABEL` 打印机读不到纸张列表，状态检测却显示正常。测试打印报
+   `paper not found: 100 x 150 mm; configure this paper size ... in the Windows printer driver first`。
+   原因是旧版从系统表单（EnumFormsW）出发逐个校验纸张，这个驱动"新建标签"建的纸全被过滤掉了。
+
+所以改用 .NET 10 + WPF + WebView2 重写，界面复用旧版的 Vue 代码。目标是**只移植现有功能**：对 ERP、PDA 和老用户来说，什么都不用改。
+
+## 当前状态（2026-12-07）：打印协议已移植，界面已接上
+
+- `dotnet build` 0 警告，`dotnet test` 92 个全过；`web/` 的 `pnpm test`（21 个）、`lint`、`format:check`、`build` 全过。
+- 界面已搬到 `web/`，在 WebView2 里跑起来：打印机、纸张、状态检测、任务页都正常。
+- WebSocket 六种消息全部实现，已用真实 WebSocket 客户端对运行中的程序验证过状态推送顺序、重复任务、Origin 拒绝（只用了打不到真打印机的任务，**还没有真机打印过**）。
+- **HTML 打印（html / raw-html）按需求暂不做**：协议照常接收和校验，任务以 failed 结束，原因「TdPrint 暂不支持 HTML 打印，请转换为 PDF 后打印」。以后要做，可以用 WebView2 的 `PrintToPdfAsync`，资源访问限制参考旧仓库 `crates/runtime/src/html/resource_policy.rs`。
+- 还没 `git init`，也没有提交。
+
+### 打印协议（已完成）
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/TdPrint.Core/Protocol/` | 任务字段、格式、校验规则、错误码、状态名，与旧版 `protocol.rs` 一致（校验失败的英文 message 也保持原样） |
+| `src/TdPrint.Core/Jobs/PrintQueue.cs` | 内存 FIFO 队列；job_id / batch_id 本次运行内不能重复；批次整批进或整批拒 |
+| `src/TdPrint.Core/Jobs/PrintWorker.cs` | 后台逐个处理：queued → downloading → printing → submitted / failed。Windows 拿不到打印队列结果，停在 submitted（旧版相同）。失败原因是中文 |
+| `src/TdPrint.Core/Jobs/FileDownloader.cs` | http(s) 下载和 PDF data URL，大小上限、超时与旧版相同 |
+| `src/TdPrint.Core/Documents/ImagePdf.cs` | PNG / JPEG 转一页 PDF（等比居中，透明合成白底），不依赖第三方库 |
+| `src/TdPrint.Core/Jobs/TaskRecorder.cs`、`TaskHistoryStore.cs` | 内存日志（最近 500 条）+ SQLite 任务历史，继续用 `%APPDATA%\com.td.printbridge\task_history.sqlite3`，表结构不变，旧记录还在 |
+| `src/TdPrint.Core/Server/AgentServer.cs` | 每个连接只推送自己提交的任务；「已接收」回复一定先于该任务的状态推送；本机 HTML 地址必须与发起页同源（旧版 `html_local_origin`） |
+
+与旧版的小差别：
+- 失败消息改成中文并写清处理办法（如「找不到打印机「X」，请确认…」），状态和错误码不变。
+- `get_printers_list` / `get_printer_info` 的失败也按错误码返回（找不到打印机为 PRINTER_NOT_FOUND）。
+- Office / HTML 任务不再先下载文件，直接失败。
+- 状态检测面板对非 PASS 项显示后端给出的详情（中文），`printing.default_paper` 失败时能直接看到驱动现有纸张。
+
+### 骨架阶段已写的部分
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/TdPrint.Core/Config/` | `AgentConfig`：字段与旧版一一对应，snake_case，能读旧版 config.json。`ConfigStore`：读写 `%APPDATA%\com.td.printbridge\config.json`，原子写入，保存时校验端口、Origin 和 IP |
+| `src/TdPrint.Core/Security/AccessPolicy.cs` | IP 白名单（回环地址放行、支持 CIDR）、Origin 精确匹配、内置网站白名单、固定令牌（查询参数 `token` 或 `Bearer`；令牌正确且 Origin 为空或指向本机时跳过白名单），规则与旧版相同 |
+| `src/TdPrint.Core/Printing/WindowsPrintBackend.cs` | 打印机列表用 EnumPrintersW level 5 加 GetDefaultPrinterW。**纸张直接取驱动 DeviceCapabilities 报告的列表**，包含"新建标签"建的纸，用来修上面那个问题。PDF 交给 SumatraPDF（`paperkind=驱动纸型编号`）；RAW 直接发给打印后台（spooler） |
+| `src/TdPrint.Core/Printing/PaperMatcher.cs` | 按宽高匹配驱动纸型，容差 0.5 mm，方向必须一致。找不到时报错并列出驱动现有的全部纸张 |
+| `src/TdPrint.Core/Printing/CalibrationPdf.cs` | 手写的最小 PDF 校准页（边框、十字线、尺寸文字），不依赖第三方库 |
+| `src/TdPrint.Core/Printing/PrintService.cs` | 所有打印串行执行；测试打印 |
+| `src/TdPrint.Core/Server/AgentServer.cs` | Kestrel 监听 `0.0.0.0:<端口>/ws`，做 IP、Origin 和令牌校验 |
+| `src/TdPrint.Core/AgentRuntime.cs` | 组装各模块并注册界面命令；状态检测 `run_doctor` |
+| `src/TdPrint.Core/Logging/FileLogger.cs` | `%LOCALAPPDATA%\com.td.printbridge\logs\TdPrint.log`，单文件 1 MB，保留 3 个归档 |
+| `src/TdPrint.App/` | WPF 外壳：单实例（第二次启动时激活已有窗口）、托盘（打开、测试打印、退出）、关闭窗口时隐藏到托盘、`--autostart` 启动时只进托盘、注册表 Run 项实现开机自启、WebView2 加载界面、`WebBridge` 消息桥 |
+| `tests/TdPrint.Core.Tests/` | 读旧配置、往返保存、端口校验；IP、Origin、令牌规则；纸张解码与匹配、Sumatra 参数、校准 PDF；WebSocket 消息 |
+| `third_party/SumatraPDF.exe` | 从旧仓库 `apps/desktop/src-tauri/resources/windows/` 复制 |
+
+**状态检测新增 `printing.default_printer`、`printing.default_paper`**：用和真正打印时完全相同的匹配逻辑检查默认纸张。旧版那种"检测通过、测试打印却报 paper not found"的情况，在状态检测里就能看出来。文案在 `web/src/i18n.ts`。
+
+`Directory.Build.props` 打开了 `TreatWarningsAsErrors`。修警告，不要关掉这个开关。
+
+### 界面（`web/`）
+
+从旧仓库 `apps/desktop` 搬来，`web/src/shims/` 把 `@tauri-apps/*` 换成 WebView2 消息通道（`vite.config.ts` 和 `tsconfig.json` 里都配了别名），`App.vue`、`api.ts` 没改。`vite.config.ts` 给 vitest 加了 `--no-experimental-webstorage`：Node 25 起自带的 `localStorage` 会盖住 jsdom 的。
+
+## 环境准备（Windows）
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+winget install OpenJS.NodeJS.LTS   # 已装可跳过
+npm i -g pnpm
+# WebView2 运行时 Win10/11 一般自带；没有的话 winget install Microsoft.EdgeWebView2Runtime
+```
+
+推荐用 Visual Studio 2026 或 Rider 打开 `TdPrint.slnx`，或者 VS Code 装 C# Dev Kit。
+
+还没 `git init`，也没有提交。目录确认无误后：
+
+```powershell
+git init; git add -A; git commit -m "chore: 初始化 .NET 重写骨架"
+```
+
+## 下一步（按顺序）
+
+第 1 步（编译和单测）、第 2 步（搬界面）、第 4 步（WebSocket 打印协议）已完成，见上文。
+
+### 3. 到现场 LABEL 那台机器验证纸张问题
+
+这是重写最直接的收益，越早验证越好。可以先用 `dotnet publish` 出一个可执行文件拷过去：
+- 设置页选 LABEL 并刷新，纸张下拉里应该出现驱动里"新建标签"建的纸，比如 76mm x 130mm。
+- 状态检测里的 `printing.default_paper` 应该是 PASS。
+- 点测试打印，校准页的边框应该刚好落在标签内。
+
+如果列表里有这张纸但打出来尺寸不对（驱动不认 `paperkind`），就要在 `WindowsPrintBackend` 里补 DocumentProperties 校验：把 dmPaperSize 设为纸型编号，再用 CreateIC 读物理尺寸核对。旧仓库 `crates/runtime/src/printing/windows.rs` 的 `read_validated_papers` 可以参考。
+
+再加一项：**真机打一张 PDF 和一张 PNG**（ERP 下发或用 `ws` 客户端发 data URL），确认份数、纸张、方向都对。
+
+### 5. 管理功能
+
+| 命令 | 状态 | 旧版参考 |
+| --- | --- | --- |
+| `get_config` / `save_config` / `list_printers` / `list_papers` / `print_test` / `run_doctor` | 已实现 | |
+| `app_version` / `is_debug_build` / `open_url` / `relaunch` / `dialog_open` / `dialog_save` | 已实现（App 层） | |
+| `get_task_history` / `get_task_history_events` / `get_logs` / `clear_task_history` | 已实现 | |
+| `export_config_file` / `preview_config_import` / `import_config_file` | 未实现 | `crates/cli/src/config_transfer.rs`：加密格式必须兼容，旧版导出的文件要能导入 |
+| `tdprint_export_diagnostics` | 未实现 | `apps/desktop/src-tauri/src/tdprint.rs` |
+| `test_remote_connection`、CLI 集成 | 不移植 | TdPrint 隐藏了远程任务和命令行工具（`TDPRINT_SHOW_*` 开关） |
+
+未注册的命令会返回 `unsupported` 错误，界面上能看到是哪个命令没实现。
+
+### 6. 安装、更新、发版
+
+- 安装和自动更新用 Velopack：打包、增量更新、托管在 GitHub Releases。
+- ERP 的"下载打印插件"链接固定为 `https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint_x64-setup.exe`，新版要么继续用这个地址，要么同步通知 ERP 改链接。
+- **老客户端迁移**：旧版通过 Tauri 更新器读 `latest.json`，校验 minisign 签名后运行安装包。可以发最后一个 Tauri 版本，让它的更新指向新安装包（用旧仓库 Secret `TAURI_SIGNING_PRIVATE_KEY` 签名），新安装包负责卸载旧版，并保留 `%APPDATA%\com.td.printbridge`。**这一步上线前必须在测试机上完整演练。**
+- CI 用 GitHub Actions：`dotnet test`，`pnpm build`，然后 `dotnet publish -c Release`（自带运行时），再用 Velopack 打包。令牌通过 Secret `TDPRINT_AUTH_TOKEN` 注入（csproj 已经读取这个环境变量），发版时缺少令牌要直接失败。
+- 版本号从 0.3.0 开始（`Directory.Build.props`），比旧版 0.2.x 大。
+
+## 要保持兼容的约定
+
+- 配置目录：`%APPDATA%\com.td.printbridge\config.json`（Tauri identifier `com.td.printbridge`）；日志目录：`%LOCALAPPDATA%\com.td.printbridge\logs\`。
+- 默认端口 17890，监听 0.0.0.0。`service.host` 字段只是为了兼容，固定写 127.0.0.1。
+- 内置网站白名单：`https://oms.tongdacdsc.com`、`https://pt.kuasuda.com`，界面上隐藏，删不掉。
+- 固定令牌：`ws://<ip>:17890/ws?token=<令牌>` 或 `Authorization: Bearer`。令牌值只存在 GitHub Secret 里。
+- Office 打印禁用；远程任务、CLI、GitHub 跳转都不显示。
+
+## 旧仓库的状态
+
+- `main` 停在 v0.2.11 发版提交。报错显示修复已经发布：报错能看到具体原因。
+- 补读驱动纸型的 Rust 修复写了一半，没验证，存放在 `git stash`（`stash@{0}`："wip: Windows 驱动自报纸型补读…"）。如果新版上线前需要先给 LABEL 机器出一个旧版补丁，可以 `git stash pop` 接着做，编译检查用 `cargo xwin clippy`。

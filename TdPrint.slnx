@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TdPrint.Core/TdPrint.Core.csproj" />
+    <Project Path="src/TdPrint.App/TdPrint.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TdPrint.Core.Tests/TdPrint.Core.Tests.csproj" />
+  </Folder>
+</Solution>

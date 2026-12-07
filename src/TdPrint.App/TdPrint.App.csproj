@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 桌面壳：WPF 窗口 + WebView2 显示 web/ 的 Vue 界面，WinForms NotifyIcon 做托盘。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- 允许在 Linux/WSL 上做编译检查（不能运行）。 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>TdPrint</AssemblyName>
+    <RootNamespace>TdPrint.App</RootNamespace>
+    <ApplicationIcon>Assets\tdprint.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF 与 WinForms 同名类型（Application、MessageBox 等）冲突，去掉 WinForms 的全局 using。 -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TdPrint.Core\TdPrint.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\tdprint.ico" />
+    <None Include="..\..\third_party\SumatraPDF.exe" Link="SumatraPDF.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- web/ 执行 pnpm build 后输出到 wwwroot，随程序发布。 -->
+    <None Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

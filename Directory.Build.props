@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 旧版 Tauri 客户端停在 0.2.x，新架构从 0.3.0 起，保证版本号只增不减。 -->
+    <Version>0.3.0</Version>
+    <Product>TdPrint</Product>
+    <Company>TdPrint</Company>
+  </PropertyGroup>
+</Project>
