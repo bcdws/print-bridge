@@ -79,7 +79,7 @@
 
 ### 界面（`web/`）
 
-从旧仓库 `apps/desktop` 搬来，`web/src/shims/` 把 `@tauri-apps/*` 换成 WebView2 消息通道（`vite.config.ts` 和 `tsconfig.json` 里都配了别名），`App.vue`、`api.ts` 只做了少量 TdPrint 定制。首次使用引导（driver.js）已去掉。Vite 8 + Vitest 5。`vite.config.ts` 给 vitest 加了 `--no-experimental-webstorage`：Node 25 起自带的 `localStorage` 会盖住 jsdom 的。
+从旧仓库 `apps/desktop` 搬来，`web/src/shims/` 把 `@tauri-apps/*` 换成 WebView2 消息通道（`vite.config.ts` 和 `tsconfig.json` 里都配了别名），`api.ts` 只做了少量 TdPrint 定制。`App.vue` 在 0.3.1 重新设计：左侧导航（`navItems`）+ 分组设置（`components/SettingSection.vue`、`SettingRow.vue`），隐藏页仍按 `TDPRINT_SHOW_*` 开关出现在侧栏；`window-fit.ts` 的 `minHeight` 保证窗口放得下侧栏。首次使用引导（driver.js）已去掉。Vite 8 + Vitest 5。`vite.config.ts` 给 vitest 加了 `--no-experimental-webstorage`：Node 25 起自带的 `localStorage` 会盖住 jsdom 的。
 
 ## 环境准备（Windows）
 
