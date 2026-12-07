@@ -115,12 +115,16 @@ describe('App status Doctor integration', () => {
     wrapper.getComponent(StatusDoctorSheetStub).vm.$emit('status-change', false);
     await nextTick();
     expect(wrapper.get('[data-testid="status-doctor-trigger"]').text()).toContain('已就绪');
-    expect(wrapper.getComponent(BadgeStub).props('variant')).toBe('success');
+    expect(wrapper.get('[data-testid="status-doctor-trigger"]').attributes('data-state')).toBe(
+      'ready',
+    );
 
     wrapper.getComponent(StatusDoctorSheetStub).vm.$emit('status-change', true);
     await nextTick();
     expect(wrapper.get('[data-testid="status-doctor-trigger"]').text()).toContain('需处理');
-    expect(wrapper.getComponent(BadgeStub).props('variant')).toBe('destructive');
+    expect(wrapper.get('[data-testid="status-doctor-trigger"]').attributes('data-state')).toBe(
+      'attention',
+    );
   });
 
   it('keeps existing page errors higher priority than Doctor readiness', async () => {
