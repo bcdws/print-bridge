@@ -44,7 +44,8 @@ public sealed class AgentRuntime : IAsyncDisposable
 
     public ConfigStore Config { get; }
 
-    public GitHubUpdater Updater { get; }
+    /// <summary>检查和下载更新。默认是便携版的 <see cref="GitHubUpdater"/>，安装版由外壳换成 Velopack 实现。</summary>
+    public IAppUpdater Updater { get; set; }
 
     public LogUploader LogUploader { get; }
 

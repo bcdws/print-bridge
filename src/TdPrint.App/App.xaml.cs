@@ -5,6 +5,7 @@ using TdPrint.Core.Config;
 using TdPrint.Core.Jobs;
 using TdPrint.Core.Logging;
 using TdPrint.Core.Printing;
+using TdPrint.Core.Updates;
 
 namespace TdPrint.App;
 
@@ -92,9 +93,22 @@ public partial class App : Application
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ConfigStore.AppDirName),
             AppInfo.WebViewVersion());
         Runtime = new AgentRuntime(config, new WindowsPrintBackend(sumatra), history, _loggerFactory, environment);
+        // 安装版用 Velopack 更新；解压运行的便携版继续用 GitHubUpdater，并清理上次更新留下的安装包。
+        if (VelopackUpdater.TryCreate(Logger) is { } velopack)
+        {
+            Runtime.Updater = velopack;
+        }
+        else if (Runtime.Updater is GitHubUpdater portable)
+        {
+            _ = Task.Run(portable.CleanUp);
+        }
+        Logger.LogInformation("Install mode: {Mode}, path {Path}", Runtime.Updater is VelopackUpdater ? "installed" : "portable", Environment.ProcessPath);
+        // 程序位置可能变了（便携版改装安装版、换了目录），开机自启项指向当前的 TdPrint.exe。
+        if (config.Current.App.Autostart)
+        {
+            Autostart.Apply(true);
+        }
         await Runtime.StartAsync();
-        // 上次更新留下的安装包和解压目录（更新脚本日志保留）。
-        _ = Task.Run(Runtime.Updater.CleanUp);
 
         _tray = new TrayIcon(this);
         if (!e.Args.Contains("--autostart"))
@@ -137,18 +151,25 @@ public partial class App : Application
     /// </summary>
     public async Task RelaunchAsync()
     {
-        var staged = Runtime.Updater.StagedDirectory;
-        if (staged is not null)
+        var applyingUpdate = false;
+        if (Runtime.Updater is VelopackUpdater { Downloaded: { } downloaded } velopack)
+        {
+            velopack.ApplyAfterExit();
+            applyingUpdate = true;
+            Logger.LogInformation("Restarting to apply update {Version}", downloaded.TargetFullRelease.Version);
+        }
+        else if (Runtime.Updater is GitHubUpdater { StagedDirectory: { } staged } portable)
         {
             // 先确认脚本能启动，失败就留在当前版本并把原因告诉界面。
             UpdateApplier.Start(staged, Runtime.Environment, Logger);
-            Logger.LogInformation("Restarting to apply update {Version}", Runtime.Updater.StagedVersion);
+            applyingUpdate = true;
+            Logger.LogInformation("Restarting to apply update {Version}", portable.StagedVersion);
         }
         _exiting = true;
         _tray?.Dispose();
         await Runtime.DisposeAsync();
         _singleInstance?.Dispose();
-        if (staged is null)
+        if (!applyingUpdate)
         {
             System.Diagnostics.Process.Start(Environment.ProcessPath!);
         }

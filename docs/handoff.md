@@ -29,9 +29,11 @@
 | --- | --- |
 | `src/TdPrint.Core/Diagnostics/DiagnosticsReport.cs` | 诊断日志 txt：系统信息、配置（不含凭据）、打印机、状态检测、最近任务、最新 2 MB 应用日志。「下载日志」（`tdprint_export_diagnostics`）和「上传日志」共用 |
 | `src/TdPrint.Core/Diagnostics/LogUploader.cs` | 「上传日志」（`tdprint_upload_diagnostics`）：手动点击才上传，写到私有仓库 `bcdws/tdprint-logs` 的 `logs/{计算机名}/{时间}.txt`。令牌由构建环境变量 `TDPRINT_LOG_UPLOAD_TOKEN` 注入（fine-grained，只授权该仓库 Contents 读写），没注入时提示改用下载 |
-| `src/TdPrint.Core/Updates/GitHubUpdater.cs` | 「检查更新」：读 `bcdws/print-bridge` 的 latest release，附件 `TdPrint-{版本}-win-x64.zip`；下载时校验大小和 GitHub 记录的 SHA-256，解压到 `%LOCALAPPDATA%\com.td.printbridge\updates\` |
+| `src/TdPrint.App/Program.cs`、`VelopackUpdater.cs` | 安装版（Velopack，packId `TdPrintApp`，装在 `%LOCALAPPDATA%\TdPrintApp`，不需要管理员权限）：入口先交给 `VelopackApp` 处理安装 / 更新 / 卸载参数（卸载时去掉开机自启）；「检查更新」走 Velopack 的 GitHub 源，支持增量包 |
+| `src/TdPrint.Core/Updates/IAppUpdater.cs` | 更新接口：安装版由 App 换成 VelopackUpdater，解压运行的便携版用 GitHubUpdater |
+| `src/TdPrint.Core/Updates/GitHubUpdater.cs` | 便携版「检查更新」：读 `bcdws/print-bridge` 的 latest release，附件 `TdPrint-{版本}-win-x64.zip`；下载时校验大小和 GitHub 记录的 SHA-256，解压到 `%LOCALAPPDATA%\com.td.printbridge\updates\` |
 | `src/TdPrint.App/UpdateApplier.cs` | 点「重启」时写 PowerShell 脚本：等 TdPrint 退出，robocopy 覆盖安装目录，再启动；结果写 `updates\update.log`。安装目录要有写权限（不要放 Program Files） |
-| `scripts/publish.ps1` | 本机构建发布包（`TdPrint-{版本}-win-x64.zip` 和不带版本号的 `TdPrint-win-x64.zip`）；`-RequireTokens` 缺令牌时失败 |
+| `scripts/publish.ps1` | 构建便携版 zip 和 Velopack 安装器（`publish\installer\`，vpk 版本固定在 `dotnet-tools.json`，与 Velopack NuGet 包同版本）；`-RequireTokens` 缺令牌时失败，`-DeltaFromGitHub` 下载上一版生成增量包 |
 | `.github/workflows/` | `ci.yml`：dotnet 分支推送和 PR 跑界面检查、测试；`release.yml`：推送 tag `tdprint-v{版本}` 时构建并发布 latest release |
 
 错误日志：WebSocket 每个错误回复、界面命令每次失败、界面未处理的 JS 错误（`web/src/error-log.ts` → `log_frontend_error`）、WPF / 后台线程未处理异常都写进 TdPrint.log。
@@ -77,7 +79,7 @@
 
 ### 界面（`web/`）
 
-从旧仓库 `apps/desktop` 搬来，`web/src/shims/` 把 `@tauri-apps/*` 换成 WebView2 消息通道（`vite.config.ts` 和 `tsconfig.json` 里都配了别名），`App.vue`、`api.ts` 没改。`vite.config.ts` 给 vitest 加了 `--no-experimental-webstorage`：Node 25 起自带的 `localStorage` 会盖住 jsdom 的。
+从旧仓库 `apps/desktop` 搬来，`web/src/shims/` 把 `@tauri-apps/*` 换成 WebView2 消息通道（`vite.config.ts` 和 `tsconfig.json` 里都配了别名），`App.vue`、`api.ts` 只做了少量 TdPrint 定制。首次使用引导（driver.js）已去掉。Vite 8 + Vitest 5。`vite.config.ts` 给 vitest 加了 `--no-experimental-webstorage`：Node 25 起自带的 `localStorage` 会盖住 jsdom 的。
 
 ## 环境准备（Windows）
 
@@ -122,10 +124,10 @@ npm i -g pnpm
 
 ### 6. 安装、更新、发版
 
-- 现在的更新是简易版（见上文「日志、诊断、更新」）：整包下载、脚本覆盖，没有安装程序和增量更新。以后要安装包、开始菜单、卸载项，再换 Velopack。
-- **发版**：改 `Directory.Build.props` 的 Version，在 `docs/releases/{版本}.md` 写发版说明，提交到 `dotnet` 分支后推送 tag `tdprint-v{版本}`，CI 发布为 latest。
-- **ERP 链接**：从 0.3.0 起 latest release 没有 `TdPrint_x64-setup.exe`，旧链接失效；ERP 要改成 `https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint-win-x64.zip`。
-- ERP 的"下载打印插件"链接固定为 `https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint_x64-setup.exe`，新版要么继续用这个地址，要么同步通知 ERP 改链接。
+- 0.3.1 起有安装器（Velopack）：桌面和开始菜单快捷方式、「设置 → 应用」里的卸载项、增量更新，全程不需要管理员权限。便携版 zip 继续提供。
+- **发版**：改 `Directory.Build.props` 的 Version，在 `docs/releases/{版本}.md` 写发版说明，提交到 `dotnet` 分支后推送 tag `tdprint-v{版本}`，CI 发布为 latest（文件清单见 `release.yml` 开头的注释）。
+- **ERP 链接**：`https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint_x64-setup.exe`，从 0.3.1 起重新可用（是 Velopack 安装器的副本）。0.3.0 那一版没有这个文件。
+- packId 用 `TdPrintApp` 而不是 `TdPrint`：旧版 Tauri 装在 `%LOCALAPPDATA%\TdPrint`，同名会和旧版的文件、卸载程序互相干扰。
 - **老客户端迁移**：旧版通过 Tauri 更新器读 `latest.json`，校验 minisign 签名后运行安装包。可以发最后一个 Tauri 版本，让它的更新指向新安装包（用旧仓库 Secret `TAURI_SIGNING_PRIVATE_KEY` 签名），新安装包负责卸载旧版，并保留 `%APPDATA%\com.td.printbridge`。**这一步上线前必须在测试机上完整演练。**
 - 令牌通过仓库 Secret `TDPRINT_AUTH_TOKEN`、`TDPRINT_LOG_UPLOAD_TOKEN` 注入（csproj 读取这两个环境变量），发版时缺少令牌直接失败。
 - 版本号从 0.3.0 开始（`Directory.Build.props`），比旧版 0.2.x 大。

@@ -1,5 +1,10 @@
 # 推送 tag tdprint-v{版本} 时构建并发布。版本号以 Directory.Build.props 为准，tag 必须一致。
-# 发布为 latest：程序内「检查更新」和 ERP 的固定下载链接都读 latest release。
+# 发布为 latest：程序内「检查更新」和 ERP 的下载链接都读 latest release。
+# release 里的文件：
+#   TdPrint_x64-setup.exe          安装器（ERP「下载打印插件」的固定链接用这个名字），与 TdPrintApp-win-Setup.exe 相同
+#   TdPrintApp-*.nupkg、releases.win.json 等   安装版的更新包（Velopack，vpk upload 上传）
+#   TdPrint-{版本}-win-x64.zip     便携版，便携版「检查更新」下载它
+#   TdPrint-win-x64.zip            便携版的固定链接
 name: Release
 
 on:
@@ -55,7 +60,7 @@ jobs:
         env:
           TDPRINT_AUTH_TOKEN: ${{ secrets.TDPRINT_AUTH_TOKEN }}
           TDPRINT_LOG_UPLOAD_TOKEN: ${{ secrets.TDPRINT_LOG_UPLOAD_TOKEN }}
-        run: ./scripts/publish.ps1 -RequireTokens
+        run: ./scripts/publish.ps1 -RequireTokens -DeltaFromGitHub
 
       - name: 创建 release
         env:
@@ -63,10 +68,25 @@ jobs:
         run: |
           $notes = "docs/releases/$env:VERSION.md"
           if (-not (Test-Path $notes)) { throw "缺少发版说明 $notes" }
+          Copy-Item publish/installer/TdPrintApp-win-Setup.exe publish/TdPrint_x64-setup.exe
           gh release create "${{ github.ref_name }}" `
+            "publish/TdPrint_x64-setup.exe" `
             "publish/TdPrint-$env:VERSION-win-x64.zip" `
             "publish/TdPrint-win-x64.zip" `
             --title "TdPrint $env:VERSION" `
             --notes-file $notes `
             --latest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 上传安装版更新包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet vpk upload github `
+            --repoUrl https://github.com/bcdws/print-bridge `
+            --token $env:GH_TOKEN `
+            --tag "${{ github.ref_name }}" `
+            --releaseName "TdPrint $env:VERSION" `
+            --merge --publish `
+            -o publish/installer
           if ($LASTEXITCODE -ne 0) { exit 1 }

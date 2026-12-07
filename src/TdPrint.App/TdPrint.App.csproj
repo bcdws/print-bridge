@@ -13,6 +13,8 @@
     <ApplicationIcon>Assets\tdprint.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <!-- 自定义入口：先让 Velopack 处理安装 / 更新 / 卸载参数（Program.cs）。 -->
+    <StartupObject>TdPrint.App.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +25,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>

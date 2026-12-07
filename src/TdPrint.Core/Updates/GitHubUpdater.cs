@@ -24,11 +24,11 @@ public sealed record UpdateRelease(
 public sealed class UpdateException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// 从 GitHub Releases 检查更新：读 <see cref="Repository"/> 的 latest release，tag 形如 tdprint-v0.3.1，
+/// 便携版的更新：从 GitHub Releases 检查更新。读 <see cref="Repository"/> 的 latest release，tag 形如 tdprint-v0.3.1，
 /// 更新包是 release 附件 <c>TdPrint-{版本}-win-x64.zip</c>（scripts/publish.ps1 生成，解压后是 TdPrint 文件夹）。
 /// 下载后校验大小和 GitHub 记录的 SHA-256，解压到暂存目录；程序退出后由外壳的更新脚本替换安装目录的文件。
 /// </summary>
-public sealed class GitHubUpdater
+public sealed class GitHubUpdater : IAppUpdater
 {
     public const string Repository = "bcdws/print-bridge";
 
@@ -55,7 +55,16 @@ public sealed class GitHubUpdater
     public static string AssetName(string version) => $"TdPrint-{version}-win-x64.zip";
 
     /// <summary>有比当前新的版本时返回它，否则返回 null。</summary>
-    public async Task<UpdateRelease?> CheckAsync(CancellationToken cancellationToken)
+    public async Task<AvailableUpdate?> CheckAsync(CancellationToken cancellationToken)
+    {
+        var release = await CheckReleaseAsync(cancellationToken);
+        return release is null ? null : new AvailableUpdate(release.Version, release.CurrentVersion, release.Date, release.Body);
+    }
+
+    Task IAppUpdater.DownloadAsync(string version, Action<long, long?> progress, CancellationToken cancellationToken) =>
+        DownloadAsync(version, progress, cancellationToken);
+
+    private async Task<UpdateRelease?> CheckReleaseAsync(CancellationToken cancellationToken)
     {
         JsonObject? release;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -120,7 +129,7 @@ public sealed class GitHubUpdater
     {
         var release = _latest is not null && _latest.Version == version
             ? _latest
-            : await CheckAsync(cancellationToken) ?? throw new UpdateException("没有可用的新版本，请重新检查更新");
+            : await CheckReleaseAsync(cancellationToken) ?? throw new UpdateException("没有可用的新版本，请重新检查更新");
         if (release.Version != version)
         {
             throw new UpdateException($"最新版本已变为 v{release.Version}，请重新检查更新");
