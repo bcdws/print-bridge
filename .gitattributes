@@ -1,5 +1,5 @@
-* text=auto
-*.sh text eol=lf
+# 统一 LF：CI 在 Windows 上检出时 oxfmt 才不会报格式问题。
+* text=auto eol=lf
+*.exe binary
 *.ico binary
 *.png binary
-*.exe binary
