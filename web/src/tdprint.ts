@@ -10,6 +10,15 @@ export const TDPRINT_SHOW_REMOTE = false;
  * 许可证全文随安装目录提供（tauri.windows.conf.json 的 LICENSE.txt、THIRD_PARTY_NOTICES.md）。 */
 export const TDPRINT_SHOW_REPOSITORY_LINKS = false;
 
+/**
+ * 网站白名单、IP 白名单 Tab 隐藏：业务域名已内置（TDPRINT_BUILTIN_ORIGINS），
+ * 局域网 PDA 走固定令牌校验，仓库人员不需要维护白名单。配置文件里已有的白名单仍然生效。
+ */
+export const TDPRINT_SHOW_WHITELISTS = false;
+
+/** 导出、导入配置用不到，隐藏按钮。 */
+export const TDPRINT_SHOW_CONFIG_TRANSFER = false;
+
 /** 不附带 print-bridge 命令行工具（发版不再构建 CLI），设置页隐藏命令行工具一栏。 */
 export const TDPRINT_SHOW_CLI = false;
 
@@ -67,6 +76,18 @@ export function diagnosticsFileName(now: Date = new Date()): string {
 /** 把诊断日志（运行环境、最近任务、应用日志）写到指定文件，返回字节数（旧版实现见旧仓库 apps/desktop/src-tauri/src/tdprint.rs）。 */
 export function exportDiagnostics(path: string): Promise<number> {
   return invoke<number>('tdprint_export_diagnostics', { path });
+}
+
+export interface UploadedDiagnostics {
+  /** 日志仓库里的文件路径，例如 logs/LABEL-01/20261207-153000.txt。 */
+  path: string;
+  /** 在 GitHub 上查看该文件的地址。 */
+  url: string;
+}
+
+/** 把诊断日志（与「下载日志」内容相同）上传到私有日志仓库，只在仓库人员点「上传日志」时调用。 */
+export function uploadDiagnostics(): Promise<UploadedDiagnostics> {
+  return invoke<UploadedDiagnostics>('tdprint_upload_diagnostics');
 }
 
 /**

@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using TdPrint.Core.Commands;
 using TdPrint.Core.Config;
+using TdPrint.Core.Diagnostics;
 using TdPrint.Core.Jobs;
 using TdPrint.Core.Printing;
 using TdPrint.Core.Server;
+using TdPrint.Core.Updates;
 
 namespace TdPrint.Core;
 
@@ -18,10 +20,14 @@ public sealed class AgentRuntime : IAsyncDisposable
     private Task? _worker;
 
     /// <param name="history">任务历史；打不开数据库时传 null，打印不受影响，只是不记历史。</param>
-    public AgentRuntime(ConfigStore config, IPrintBackend backend, TaskHistoryStore? history, ILoggerFactory loggerFactory)
+    /// <param name="environment">桌面壳的运行环境（版本、安装目录、日志位置），诊断日志和更新用。</param>
+    public AgentRuntime(ConfigStore config, IPrintBackend backend, TaskHistoryStore? history, ILoggerFactory loggerFactory, AgentEnvironment environment)
     {
         _logger = loggerFactory.CreateLogger<AgentRuntime>();
+        Environment = environment;
         Config = config;
+        Updater = new GitHubUpdater(environment.AppVersion, Path.Combine(environment.DataDirectory, "updates"), loggerFactory.CreateLogger<GitHubUpdater>());
+        LogUploader = new LogUploader(LogUploader.BuiltinToken);
         Printing = new PrintService(backend);
         Queue = new PrintQueue();
         Tasks = new TaskRecorder(history, loggerFactory.CreateLogger<TaskRecorder>());
@@ -31,7 +37,16 @@ public sealed class AgentRuntime : IAsyncDisposable
         RegisterCommands();
     }
 
+    /// <summary>后端主动推送给界面的事件（名称, 数据），如下载更新的进度。</summary>
+    public event Action<string, object>? Notification;
+
+    public AgentEnvironment Environment { get; }
+
     public ConfigStore Config { get; }
+
+    public GitHubUpdater Updater { get; }
+
+    public LogUploader LogUploader { get; }
 
     public PrintService Printing { get; }
 
@@ -93,6 +108,69 @@ public sealed class AgentRuntime : IAsyncDisposable
         {
             Tasks.Clear();
             return null;
+        });
+
+        Commands.Register("tdprint_export_diagnostics", async (args, ct) =>
+        {
+            var path = args.GetString("path");
+            var report = await Task.Run(() => DiagnosticsReport.Build(this, Environment, DateTimeOffset.Now), ct);
+            var bytes = System.Text.Encoding.UTF8.GetBytes(report);
+            try
+            {
+                await File.WriteAllBytesAsync(path, bytes, ct);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                throw new CommandException(CommandErrorKind.Runtime, $"写入诊断日志失败：{error.Message}。换一个保存位置再试");
+            }
+            _logger.LogInformation("Diagnostics exported to {Path} ({Bytes} bytes)", path, bytes.Length);
+            return bytes.LongLength;
+        });
+        Commands.Register("tdprint_upload_diagnostics", async (_, ct) =>
+        {
+            var now = DateTimeOffset.Now;
+            var report = await Task.Run(() => DiagnosticsReport.Build(this, Environment, now), ct);
+            try
+            {
+                var uploaded = await LogUploader.UploadAsync(report, System.Environment.MachineName, Environment.AppVersion, now, ct);
+                _logger.LogInformation("Diagnostics uploaded to {Path}", uploaded.Path);
+                return uploaded;
+            }
+            catch (LogUploadException error)
+            {
+                throw new CommandException(CommandErrorKind.Runtime, error.Message);
+            }
+        });
+        Commands.Register("log_frontend_error", args =>
+        {
+            var source = args.Root.TryGetProperty("source", out var value) ? value.GetString() : null;
+            _logger.LogError("Frontend error ({Source}): {Message}", source ?? "-", args.GetString("message"));
+            return null;
+        });
+
+        Commands.Register("update_check", async (_, ct) =>
+        {
+            try
+            {
+                return await Updater.CheckAsync(ct);
+            }
+            catch (UpdateException error)
+            {
+                throw new CommandException(CommandErrorKind.Runtime, error.Message);
+            }
+        });
+        Commands.Register("update_download", async (args, ct) =>
+        {
+            try
+            {
+                await Updater.DownloadAsync(args.GetString("version"), (downloaded, total) =>
+                    Notification?.Invoke("update_progress", new UpdateProgress(downloaded, total)), ct);
+                return null;
+            }
+            catch (UpdateException error)
+            {
+                throw new CommandException(CommandErrorKind.Runtime, error.Message);
+            }
         });
     }
 
@@ -164,3 +242,6 @@ public sealed class AgentRuntime : IAsyncDisposable
         return DoctorReport.From(checks);
     }
 }
+
+/// <summary>下载更新的进度事件（update_progress）。</summary>
+public sealed record UpdateProgress(long Downloaded, long? Total);

@@ -16,6 +16,7 @@ import {
   Shuffle,
   Sun,
   Trash2,
+  Upload,
   X,
 } from '@lucide/vue';
 import { getVersion } from '@tauri-apps/api/app';
@@ -96,9 +97,12 @@ import { useOnboarding } from '@/onboarding';
 import { fitWindowToContent } from '@/window-fit';
 import {
   TDPRINT_SHOW_CLI,
+  TDPRINT_SHOW_CONFIG_TRANSFER,
   TDPRINT_SHOW_REMOTE,
+  TDPRINT_SHOW_WHITELISTS,
   TDPRINT_SHOW_REPOSITORY_LINKS,
   diagnosticsFileName,
+  uploadDiagnostics,
   errorText,
   exportDiagnostics,
   visibleAllowedIps,
@@ -226,6 +230,18 @@ const showsSaveButton = computed(
   () => activeTab.value === 'settings' || activeTab.value === 'remote',
 );
 /** 更新器当前是否正在检查新版本。 */
+/** 可见 Tab 数决定 TabsList 的列数和宽度（每个 Tab 144px；Tailwind 需要完整类名）。 */
+const tabListClass = computed(() => {
+  const count = 3 + (TDPRINT_SHOW_REMOTE ? 1 : 0) + (TDPRINT_SHOW_WHITELISTS ? 2 : 0);
+  const classes: Record<number, string> = {
+    3: 'grid-cols-3 md:w-[432px]',
+    4: 'grid-cols-4 md:w-[576px]',
+    5: 'grid-cols-5 md:w-[720px]',
+    6: 'grid-cols-6 md:w-[864px]',
+  };
+  return classes[count];
+});
+
 const checkingUpdate = computed(() => updateStatus.value === 'checking');
 /** 当前是否正在下载或安装更新。 */
 const installingUpdate = computed(() => updateStatus.value === 'downloading');
@@ -522,6 +538,24 @@ async function downloadDiagnostics(): Promise<void> {
     errorMessage.value = errorText(error, t('downloadLogsFailed'));
   } finally {
     exportingDiagnostics.value = false;
+  }
+}
+
+const uploadingDiagnostics = ref(false);
+
+/** TdPrint：把诊断日志上传到日志仓库，只在点按钮时上传。 */
+async function handleUploadDiagnostics(): Promise<void> {
+  uploadingDiagnostics.value = true;
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    const uploaded = await uploadDiagnostics();
+    successMessage.value = `${t('logsUploaded')}${uploaded.path}`;
+  } catch (error) {
+    errorMessage.value = errorText(error, t('uploadLogsFailed'));
+  } finally {
+    uploadingDiagnostics.value = false;
   }
 }
 
@@ -1249,7 +1283,10 @@ onBeforeUnmount(() => {
           <h1 class="text-xl font-semibold tracking-normal">TdPrint</h1>
           <p class="text-sm text-muted-foreground">{{ t('localPort') }} {{ servicePort || '-' }}</p>
         </div>
-        <div data-tour="config-transfer" class="flex flex-wrap items-center gap-2">
+        <div
+          :data-tour="TDPRINT_SHOW_CONFIG_TRANSFER ? 'config-transfer' : undefined"
+          class="flex flex-wrap items-center gap-2"
+        >
           <button
             type="button"
             data-testid="status-doctor-trigger"
@@ -1266,6 +1303,7 @@ onBeforeUnmount(() => {
             {{ saving ? t('saving') : t('save') }}
           </Button>
           <Button
+            v-if="TDPRINT_SHOW_CONFIG_TRANSFER"
             variant="outline"
             :disabled="!config || exportingConfig"
             @click="openExportDialog"
@@ -1274,6 +1312,7 @@ onBeforeUnmount(() => {
             {{ t('exportConfig') }}
           </Button>
           <Button
+            v-if="TDPRINT_SHOW_CONFIG_TRANSFER"
             variant="outline"
             :disabled="!config || importingConfig"
             @click="openImportDialog"
@@ -1330,14 +1369,15 @@ onBeforeUnmount(() => {
       </Card>
 
       <Tabs v-else-if="config" v-model="activeTab">
-        <TabsList
-          class="grid w-full md:w-[720px]"
-          :class="TDPRINT_SHOW_REMOTE ? 'grid-cols-6' : 'grid-cols-5'"
-        >
+        <TabsList class="grid w-full" :class="tabListClass">
           <TabsTrigger value="settings"> {{ t('settings') }} </TabsTrigger>
           <TabsTrigger v-if="TDPRINT_SHOW_REMOTE" value="remote"> {{ t('remote') }} </TabsTrigger>
-          <TabsTrigger value="website-whitelist"> {{ t('websiteWhitelist') }} </TabsTrigger>
-          <TabsTrigger value="ip-whitelist"> {{ t('ipWhitelist') }} </TabsTrigger>
+          <TabsTrigger v-if="TDPRINT_SHOW_WHITELISTS" value="website-whitelist">
+            {{ t('websiteWhitelist') }}
+          </TabsTrigger>
+          <TabsTrigger v-if="TDPRINT_SHOW_WHITELISTS" value="ip-whitelist">
+            {{ t('ipWhitelist') }}
+          </TabsTrigger>
           <TabsTrigger value="logs"> {{ t('tasks') }} </TabsTrigger>
           <TabsTrigger value="updates"> {{ t('about') }} </TabsTrigger>
         </TabsList>
@@ -1648,7 +1688,7 @@ onBeforeUnmount(() => {
           </Card>
         </TabsContent>
 
-        <TabsContent value="website-whitelist" class="mt-2">
+        <TabsContent v-if="TDPRINT_SHOW_WHITELISTS" value="website-whitelist" class="mt-2">
           <Card>
             <CardContent data-tour="website-whitelist" class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addOrigin">
@@ -1693,7 +1733,7 @@ onBeforeUnmount(() => {
           </Card>
         </TabsContent>
 
-        <TabsContent value="ip-whitelist" class="mt-2">
+        <TabsContent v-if="TDPRINT_SHOW_WHITELISTS" value="ip-whitelist" class="mt-2">
           <Card>
             <CardContent data-tour="ip-whitelist" class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addAllowedIp">
@@ -1889,6 +1929,15 @@ onBeforeUnmount(() => {
                 >
                   <FileDown class="size-4" />
                   {{ t('downloadLogs') }}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="uploadingDiagnostics"
+                  @click="handleUploadDiagnostics"
+                >
+                  <Upload class="size-4" />
+                  {{ uploadingDiagnostics ? t('uploadingLogs') : t('uploadLogs') }}
                 </Button>
               </div>
             </CardHeader>

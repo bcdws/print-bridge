@@ -152,6 +152,10 @@ public sealed class AgentServer(
         {
             logger.LogDebug("WebSocket closed: {Message}", error.Message);
         }
+        catch (Exception error)
+        {
+            logger.LogError(error, "WebSocket connection from {Origin} failed", originOrNull ?? "(none)");
+        }
         finally
         {
             recorder.StatusChanged -= OnStatus;
@@ -424,13 +428,18 @@ public sealed class AgentServer(
         ["message"] = message,
     };
 
-    private static JsonObject Error(string? requestId, string code, string message) => new()
+    /// <summary>错误回复；每个错误都记一条日志，方便事后对照客户端报错。</summary>
+    private JsonObject Error(string? requestId, string code, string message)
     {
-        ["type"] = "error",
-        ["request_id"] = requestId,
-        ["error_code"] = code,
-        ["message"] = message,
-    };
+        logger.LogWarning("Request {RequestId} rejected: {Code} {Message}", requestId ?? "-", code, message);
+        return new JsonObject
+        {
+            ["type"] = "error",
+            ["request_id"] = requestId,
+            ["error_code"] = code,
+            ["message"] = message,
+        };
+    }
 
     private static string RequiredString(JsonObject message, string name) =>
         message[name] is JsonValue value && value.TryGetValue<string>(out var text)

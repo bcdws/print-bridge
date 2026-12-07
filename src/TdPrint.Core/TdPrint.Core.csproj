@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- 固定访问令牌在构建时由环境变量 TDPRINT_AUTH_TOKEN 注入（CI 取 Secret），不写进源码。 -->
     <AssemblyMetadata Include="TdPrintAuthToken" Value="$(TDPRINT_AUTH_TOKEN)" />
+    <!-- 上传日志到私有仓库 bcdws/tdprint-logs 的令牌，由环境变量 TDPRINT_LOG_UPLOAD_TOKEN 注入；没有时「上传日志」提示改用下载。 -->
+    <AssemblyMetadata Include="TdPrintLogUploadToken" Value="$(TDPRINT_LOG_UPLOAD_TOKEN)" />
     <InternalsVisibleTo Include="TdPrint.Core.Tests" />
   </ItemGroup>
 

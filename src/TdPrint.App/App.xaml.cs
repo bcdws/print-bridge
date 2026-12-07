@@ -51,6 +51,13 @@ public partial class App : Application
             Logger.LogError(args.Exception, "Unhandled UI exception");
             args.Handled = true;
         };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Logger.LogCritical(args.ExceptionObject as Exception, "Unhandled exception (terminating: {Terminating})", args.IsTerminating);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Logger.LogError(args.Exception, "Unobserved task exception");
+            args.SetObserved();
+        };
         Logger.LogInformation("TdPrint {Version} starting", AppInfo.Version);
 
         ConfigStore config;
@@ -78,8 +85,16 @@ public partial class App : Application
         }
 
         var sumatra = System.IO.Path.Combine(AppContext.BaseDirectory, "SumatraPDF.exe");
-        Runtime = new AgentRuntime(config, new WindowsPrintBackend(sumatra), history, _loggerFactory);
+        var environment = new AgentEnvironment(
+            AppInfo.Version,
+            AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar),
+            fileLogger.Path,
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ConfigStore.AppDirName),
+            AppInfo.WebViewVersion());
+        Runtime = new AgentRuntime(config, new WindowsPrintBackend(sumatra), history, _loggerFactory, environment);
         await Runtime.StartAsync();
+        // 上次更新留下的安装包和解压目录（更新脚本日志保留）。
+        _ = Task.Run(Runtime.Updater.CleanUp);
 
         _tray = new TrayIcon(this);
         if (!e.Args.Contains("--autostart"))
@@ -116,14 +131,27 @@ public partial class App : Application
         Shutdown();
     }
 
-    /// <summary>重启：先释放单实例锁和端口，再拉起新进程。</summary>
+    /// <summary>
+    /// 重启：先释放单实例锁和端口，再拉起新进程。
+    /// 已下载好更新时改为启动更新脚本：等本进程退出、替换安装目录的文件，再启动新版本。
+    /// </summary>
     public async Task RelaunchAsync()
     {
+        var staged = Runtime.Updater.StagedDirectory;
+        if (staged is not null)
+        {
+            // 先确认脚本能启动，失败就留在当前版本并把原因告诉界面。
+            UpdateApplier.Start(staged, Runtime.Environment, Logger);
+            Logger.LogInformation("Restarting to apply update {Version}", Runtime.Updater.StagedVersion);
+        }
         _exiting = true;
         _tray?.Dispose();
         await Runtime.DisposeAsync();
         _singleInstance?.Dispose();
-        System.Diagnostics.Process.Start(Environment.ProcessPath!);
+        if (staged is null)
+        {
+            System.Diagnostics.Process.Start(Environment.ProcessPath!);
+        }
         Shutdown();
     }
 }

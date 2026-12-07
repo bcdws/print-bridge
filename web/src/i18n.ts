@@ -317,6 +317,10 @@ export const messages = {
     downloadLogs: '下载日志',
     logsDownloaded: '日志已保存，可发给开发人员分析',
     downloadLogsFailed: '下载日志失败',
+    uploadLogs: '上传日志',
+    uploadingLogs: '上传中...',
+    logsUploaded: '日志已上传，开发人员可以直接查看：',
+    uploadLogsFailed: '上传日志失败',
   },
   en: {
     localPort: 'Local port',
@@ -645,6 +649,10 @@ export const messages = {
     downloadLogs: 'Download logs',
     logsDownloaded: 'Logs saved. Send the file to the developers for analysis.',
     downloadLogsFailed: 'Failed to download logs',
+    uploadLogs: 'Upload logs',
+    uploadingLogs: 'Uploading...',
+    logsUploaded: 'Logs uploaded. Developers can view them at: ',
+    uploadLogsFailed: 'Failed to upload logs',
   },
 } as const;
 

@@ -34,6 +34,7 @@ internal sealed class WebBridge
         _commands = app.Runtime.Commands;
         RegisterShellCommands();
         core.WebMessageReceived += OnWebMessageReceived;
+        app.Runtime.Notification += OnNotification;
     }
 
     /// <summary>需要窗口或系统外壳的命令（对话框、打开链接、重启、版本号、开机自启、窗口贴合内容）。</summary>
@@ -99,6 +100,17 @@ internal sealed class WebBridge
         return dialog.ShowDialog(_window) == true ? dialog.FileName : null;
     }
 
+    /// <summary>后端事件推给界面：<c>{ event, payload }</c>（前端 listenBridgeEvent 订阅）。</summary>
+    private void OnNotification(string name, object payload)
+    {
+        var message = new JsonObject
+        {
+            ["event"] = name,
+            ["payload"] = JsonSerializer.SerializeToNode(payload, TdJson.Options),
+        }.ToJsonString();
+        _window.Dispatcher.BeginInvoke(() => _core.PostWebMessageAsJson(message));
+    }
+
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!e.Source.StartsWith(_allowedOrigin, StringComparison.OrdinalIgnoreCase))
@@ -132,9 +144,14 @@ internal sealed class WebBridge
         catch (Exception error)
         {
             var (kind, message) = error is CommandException command ? (command.KindName, command.Message) : ("runtime", error.Message);
-            if (error is not CommandException)
+            // 每个失败都记日志：预期内的错误（CommandException）只记原因，意外异常带堆栈。
+            if (error is CommandException)
             {
-                _app.Logger.LogWarning(error, "Command {Command} failed", cmd.GetString());
+                _app.Logger.LogWarning("Command {Command} failed: {Kind} {Message}", cmd.GetString(), kind, message);
+            }
+            else
+            {
+                _app.Logger.LogError(error, "Command {Command} failed", cmd.GetString());
             }
             reply["ok"] = false;
             reply["error"] = new JsonObject { ["kind"] = kind, ["message"] = message };
