@@ -28,7 +28,7 @@ $env:TDPRINT_DEV_URL = "http://localhost:1420"; dotnet run --project src/TdPrint
 - 界面命令：前端 `invoke('<命令名>', args)` → `WebBridge` → `CommandRouter`。参数名是 JS 的 camelCase，返回值 snake_case，错误为 `{ kind, message }`；命令名与旧版 Tauri 一致。
 - 管理功能只走 WebView2 消息通道，不在网络端口上暴露。
 - 内置网站白名单两处同步：`AccessPolicyRules.BuiltinOrigins` 和 `web/src/tdprint.ts` 的 `TDPRINT_BUILTIN_ORIGINS`。
-- 固定访问令牌由构建环境变量 `TDPRINT_AUTH_TOKEN` 注入，日志上传令牌由 `TDPRINT_LOG_UPLOAD_TOKEN` 注入，**永远不要提交令牌值**。发布包用 `scripts/publish.ps1` 构建。
+- 固定访问令牌由构建环境变量 `TDPRINT_AUTH_TOKEN` 注入，日志上传令牌由 `TDPRINT_LOG_UPLOAD_TOKEN` 注入，**永远不要提交令牌值**。发版：改 `Directory.Build.props` 版本、写 `docs/releases/{版本}.md`，推送 tag `tdprint-v{版本}`，由 `.github/workflows/release.yml` 发布。
 - 日志只在仓库人员点「上传日志」时上传，不要加自动上传。
 - 报错信息直接显示给仓库人员：写清原因和处理办法（中文）。
 - 提交信息：Conventional Commits，中文描述。

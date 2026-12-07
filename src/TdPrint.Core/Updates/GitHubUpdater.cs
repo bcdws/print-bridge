@@ -24,7 +24,7 @@ public sealed record UpdateRelease(
 public sealed class UpdateException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// 从 GitHub Releases 检查更新：读 <see cref="Repository"/> 的 latest release，tag 形如 v0.3.1，
+/// 从 GitHub Releases 检查更新：读 <see cref="Repository"/> 的 latest release，tag 形如 tdprint-v0.3.1，
 /// 更新包是 release 附件 <c>TdPrint-{版本}-win-x64.zip</c>（scripts/publish.ps1 生成，解压后是 TdPrint 文件夹）。
 /// 下载后校验大小和 GitHub 记录的 SHA-256，解压到暂存目录；程序退出后由外壳的更新脚本替换安装目录的文件。
 /// </summary>
@@ -91,8 +91,7 @@ public sealed class GitHubUpdater
             }
         }
 
-        var tag = release?["tag_name"]?.GetValue<string>() ?? "";
-        var version = tag.TrimStart('v', 'V');
+        var version = VersionFromTag(release?["tag_name"]?.GetValue<string>() ?? "");
         if (!IsNewer(version, _currentVersion))
         {
             return null;
@@ -175,6 +174,13 @@ public sealed class GitHubUpdater
         {
             TryDelete(file);
         }
+    }
+
+    /// <summary>tag 里的版本号：print-bridge 的 tag 形如 tdprint-v0.3.0，也兼容 v0.3.0、0.3.0。</summary>
+    internal static string VersionFromTag(string tag)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(tag, @"\d+(\.\d+)+");
+        return match.Success ? match.Value : tag;
     }
 
     /// <summary>比较 x.y.z 版本号（忽略 -预发布 后缀）。</summary>

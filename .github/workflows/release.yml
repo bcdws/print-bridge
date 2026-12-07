@@ -1,0 +1,72 @@
+# 推送 tag tdprint-v{版本} 时构建并发布。版本号以 Directory.Build.props 为准，tag 必须一致。
+# 发布为 latest：程序内「检查更新」和 ERP 的固定下载链接都读 latest release。
+name: Release
+
+on:
+  push:
+    tags: ['tdprint-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 核对版本号
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ("${{ github.ref_name }}" -ne "tdprint-v$version") {
+            throw "tag ${{ github.ref_name }} 与 Directory.Build.props 的版本 $version 不一致"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 安装界面依赖
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: 测试
+        run: |
+          pnpm --dir web test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet test TdPrint.slnx
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 构建发布包
+        env:
+          TDPRINT_AUTH_TOKEN: ${{ secrets.TDPRINT_AUTH_TOKEN }}
+          TDPRINT_LOG_UPLOAD_TOKEN: ${{ secrets.TDPRINT_LOG_UPLOAD_TOKEN }}
+        run: ./scripts/publish.ps1 -RequireTokens
+
+      - name: 创建 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "docs/releases/$env:VERSION.md"
+          if (-not (Test-Path $notes)) { throw "缺少发版说明 $notes" }
+          gh release create "${{ github.ref_name }}" `
+            "publish/TdPrint-$env:VERSION-win-x64.zip" `
+            "publish/TdPrint-win-x64.zip" `
+            --title "TdPrint $env:VERSION" `
+            --notes-file $notes `
+            --latest
+          if ($LASTEXITCODE -ne 0) { exit 1 }

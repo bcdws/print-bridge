@@ -19,7 +19,7 @@
 - 界面已搬到 `web/`，在 WebView2 里跑起来：打印机、纸张、状态检测、任务页都正常。
 - WebSocket 六种消息全部实现，已用真实 WebSocket 客户端对运行中的程序验证过状态推送顺序、重复任务、Origin 拒绝（只用了打不到真打印机的任务，**还没有真机打印过**）。
 - **HTML 打印（html / raw-html）按需求暂不做**：协议照常接收和校验，任务以 failed 结束，原因「TdPrint 暂不支持 HTML 打印，请转换为 PDF 后打印」。以后要做，可以用 WebView2 的 `PrintToPdfAsync`，资源访问限制参考旧仓库 `crates/runtime/src/html/resource_policy.rs`。
-- 已 `git init` 并提交（本地仓库，还没有远程）。
+- 代码在 `bcdws/print-bridge` 的 `dotnet` 分支（与 Tauri 版 `main` 是两条独立历史，`main` 不动）。
 - 界面按需求隐藏了网站白名单、IP 白名单 Tab（业务域名已内置，PDA 走令牌）和导出 / 导入配置按钮（`web/src/tdprint.ts` 的 `TDPRINT_SHOW_WHITELISTS`、`TDPRINT_SHOW_CONFIG_TRANSFER`）。配置文件里已有的白名单照常生效。
 - 窗口高度跟随内容（`web/src/window-fit.ts` → `window_fit_content`），用户手动拖动改过大小后不再自动调整。
 
@@ -31,7 +31,8 @@
 | `src/TdPrint.Core/Diagnostics/LogUploader.cs` | 「上传日志」（`tdprint_upload_diagnostics`）：手动点击才上传，写到私有仓库 `bcdws/tdprint-logs` 的 `logs/{计算机名}/{时间}.txt`。令牌由构建环境变量 `TDPRINT_LOG_UPLOAD_TOKEN` 注入（fine-grained，只授权该仓库 Contents 读写），没注入时提示改用下载 |
 | `src/TdPrint.Core/Updates/GitHubUpdater.cs` | 「检查更新」：读 `bcdws/print-bridge` 的 latest release，附件 `TdPrint-{版本}-win-x64.zip`；下载时校验大小和 GitHub 记录的 SHA-256，解压到 `%LOCALAPPDATA%\com.td.printbridge\updates\` |
 | `src/TdPrint.App/UpdateApplier.cs` | 点「重启」时写 PowerShell 脚本：等 TdPrint 退出，robocopy 覆盖安装目录，再启动；结果写 `updates\update.log`。安装目录要有写权限（不要放 Program Files） |
-| `scripts/publish.ps1` | 构建发布包；`-Release` 用 gh 创建 release 并上传 zip，缺令牌时拒绝 |
+| `scripts/publish.ps1` | 本机构建发布包（`TdPrint-{版本}-win-x64.zip` 和不带版本号的 `TdPrint-win-x64.zip`）；`-RequireTokens` 缺令牌时失败 |
+| `.github/workflows/` | `ci.yml`：dotnet 分支推送和 PR 跑界面检查、测试；`release.yml`：推送 tag `tdprint-v{版本}` 时构建并发布 latest release |
 
 错误日志：WebSocket 每个错误回复、界面命令每次失败、界面未处理的 JS 错误（`web/src/error-log.ts` → `log_frontend_error`）、WPF / 后台线程未处理异常都写进 TdPrint.log。
 
@@ -122,10 +123,11 @@ npm i -g pnpm
 ### 6. 安装、更新、发版
 
 - 现在的更新是简易版（见上文「日志、诊断、更新」）：整包下载、脚本覆盖，没有安装程序和增量更新。以后要安装包、开始菜单、卸载项，再换 Velopack。
-- **发版注意**：更新读 `bcdws/print-bridge` 的 latest release。在这个仓库发 v0.3.x 后，ERP 链接 `releases/latest/download/TdPrint_x64-setup.exe` 会指向新 release，里面没有这个文件就会 404。发版前先让 ERP 改链接（或者把 `GitHubUpdater.Repository` 换成新仓库）。
+- **发版**：改 `Directory.Build.props` 的 Version，在 `docs/releases/{版本}.md` 写发版说明，提交到 `dotnet` 分支后推送 tag `tdprint-v{版本}`，CI 发布为 latest。
+- **ERP 链接**：从 0.3.0 起 latest release 没有 `TdPrint_x64-setup.exe`，旧链接失效；ERP 要改成 `https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint-win-x64.zip`。
 - ERP 的"下载打印插件"链接固定为 `https://github.com/bcdws/print-bridge/releases/latest/download/TdPrint_x64-setup.exe`，新版要么继续用这个地址，要么同步通知 ERP 改链接。
 - **老客户端迁移**：旧版通过 Tauri 更新器读 `latest.json`，校验 minisign 签名后运行安装包。可以发最后一个 Tauri 版本，让它的更新指向新安装包（用旧仓库 Secret `TAURI_SIGNING_PRIVATE_KEY` 签名），新安装包负责卸载旧版，并保留 `%APPDATA%\com.td.printbridge`。**这一步上线前必须在测试机上完整演练。**
-- CI 用 GitHub Actions：`dotnet test`，`pnpm build`，然后 `dotnet publish -c Release`（自带运行时），再用 Velopack 打包。令牌通过 Secret `TDPRINT_AUTH_TOKEN`、`TDPRINT_LOG_UPLOAD_TOKEN` 注入（csproj 已经读取这两个环境变量），发版时缺少令牌要直接失败（`scripts/publish.ps1 -Release` 已这样做）。
+- 令牌通过仓库 Secret `TDPRINT_AUTH_TOKEN`、`TDPRINT_LOG_UPLOAD_TOKEN` 注入（csproj 读取这两个环境变量），发版时缺少令牌直接失败。
 - 版本号从 0.3.0 开始（`Directory.Build.props`），比旧版 0.2.x 大。
 
 ## 要保持兼容的约定

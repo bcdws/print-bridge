@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [dotnet]
+  pull_request:
+    branches: [dotnet]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 安装界面依赖
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: 界面检查
+        run: |
+          pnpm --dir web lint
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pnpm --dir web format:check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pnpm --dir web test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pnpm --dir web build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 后端测试
+        run: dotnet test TdPrint.slnx

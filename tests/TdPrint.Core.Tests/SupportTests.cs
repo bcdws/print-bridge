@@ -91,10 +91,17 @@ public sealed class GitHubUpdaterTests : IDisposable
     public void ComparesVersions(string candidate, string current, bool newer) =>
         Assert.Equal(newer, GitHubUpdater.IsNewer(candidate, current));
 
+    [Theory]
+    [InlineData("tdprint-v0.3.1", "0.3.1")]
+    [InlineData("v0.3.1", "0.3.1")]
+    [InlineData("0.10.2", "0.10.2")]
+    public void ReadsVersionFromTag(string tag, string version) =>
+        Assert.Equal(version, GitHubUpdater.VersionFromTag(tag));
+
     [Fact]
     public async Task ReportsNoUpdateForOlderRelease()
     {
-        var updater = Updater(Release("v0.2.11", null), null);
+        var updater = Updater(Release("tdprint-v0.2.11", null), null);
         Assert.Null(await updater.CheckAsync(CancellationToken.None));
     }
 
@@ -110,7 +117,7 @@ public sealed class GitHubUpdaterTests : IDisposable
     public async Task DownloadsVerifiesAndStagesRelease()
     {
         var zip = MakeZip();
-        var updater = Updater(Release("v0.4.0", $"sha256:{Convert.ToHexStringLower(SHA256.HashData(zip))}", size: zip.Length), zip);
+        var updater = Updater(Release("tdprint-v0.4.0", $"sha256:{Convert.ToHexStringLower(SHA256.HashData(zip))}", size: zip.Length), zip);
 
         var release = await updater.CheckAsync(CancellationToken.None);
         Assert.NotNull(release);
