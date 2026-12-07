@@ -14,7 +14,6 @@ export default defineConfig({
     alias: {
       '@tauri-apps/api/core': shim('tauri-core'),
       '@tauri-apps/api/app': shim('tauri-app'),
-      '@tauri-apps/api/window': shim('tauri-window'),
       '@tauri-apps/plugin-dialog': shim('tauri-dialog'),
       '@tauri-apps/plugin-opener': shim('tauri-opener'),
       '@tauri-apps/plugin-process': shim('tauri-process'),
@@ -34,8 +33,6 @@ export default defineConfig({
   },
   test: {
     // Node 25+ 自带的 localStorage 全局会盖住 jsdom 的实现（未指定存储文件时为 undefined）。
-    poolOptions: {
-      forks: { execArgv: ['--no-experimental-webstorage'] },
-    },
+    execArgv: ['--no-experimental-webstorage'],
   },
 });

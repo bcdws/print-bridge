@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useI18n } from 'vue-i18n';
 import {
   Download,
-  CircleHelp,
   ExternalLink,
   FileDown,
   FileUp,
@@ -93,7 +92,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CliIntegrationRow from '@/components/CliIntegrationRow.vue';
 import StatusDoctorSheet from '@/components/StatusDoctorSheet.vue';
 import { DEFAULT_UI_LANGUAGE, isUiLanguage, setI18nLocale, type UiLanguage } from '@/i18n';
-import { useOnboarding } from '@/onboarding';
 import { fitWindowToContent } from '@/window-fit';
 import {
   TDPRINT_SHOW_CLI,
@@ -197,12 +195,6 @@ let taskHistoryRequestId = 0;
 let taskEventsRequestId = 0;
 
 const { t } = useI18n();
-const onboardingReady = computed(() => config.value !== null && !loadingConfig.value);
-const { replayOnboarding } = useOnboarding({
-  activeTab,
-  ready: onboardingReady,
-  t: (key) => t(key),
-});
 
 /** UI 请求当前使用的本地服务端口。 */
 const servicePort = computed(() => activePort.value ?? config.value?.service.port ?? 0);
@@ -1279,14 +1271,11 @@ onBeforeUnmount(() => {
       <header
         class="flex flex-col gap-3 border-b bg-background/80 pb-4 md:flex-row md:items-center md:justify-between"
       >
-        <div data-tour="app-status">
+        <div>
           <h1 class="text-xl font-semibold tracking-normal">TdPrint</h1>
           <p class="text-sm text-muted-foreground">{{ t('localPort') }} {{ servicePort || '-' }}</p>
         </div>
-        <div
-          :data-tour="TDPRINT_SHOW_CONFIG_TRANSFER ? 'config-transfer' : undefined"
-          class="flex flex-wrap items-center gap-2"
-        >
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             data-testid="status-doctor-trigger"
@@ -1385,7 +1374,7 @@ onBeforeUnmount(() => {
         <TabsContent value="settings" class="mt-2">
           <Card>
             <CardContent class="grid gap-3">
-              <div data-tour="print-settings" class="grid gap-3">
+              <div class="grid gap-3">
                 <div class="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
                   <div class="grid gap-2">
                     <Label for="default-printer">{{ t('defaultPrinter') }}</Label>
@@ -1488,7 +1477,7 @@ onBeforeUnmount(() => {
 
               <Separator />
 
-              <div data-tour="service-settings" class="grid gap-4 md:grid-cols-2">
+              <div class="grid gap-4 md:grid-cols-2">
                 <div class="grid gap-2">
                   <Label for="service-port">{{ t('localPort') }}</Label>
                   <Input
@@ -1514,7 +1503,7 @@ onBeforeUnmount(() => {
 
               <Separator />
 
-              <div data-tour="preferences-cli" class="grid gap-3">
+              <div class="grid gap-3">
                 <div class="grid gap-3 rounded-md border px-3 py-2 md:grid-cols-2">
                   <div class="grid gap-2">
                     <Label>{{ t('appearance') }}</Label>
@@ -1593,7 +1582,7 @@ onBeforeUnmount(() => {
 
         <TabsContent v-if="TDPRINT_SHOW_REMOTE" value="remote" class="mt-2">
           <Card>
-            <CardContent data-tour="remote-settings" class="grid gap-5">
+            <CardContent class="grid gap-5">
               <div class="flex items-center justify-between gap-3">
                 <Label for="remote-enabled">{{ t('enableRemoteTasks') }}</Label>
                 <Switch id="remote-enabled" v-model="config.remote.enabled" />
@@ -1690,7 +1679,7 @@ onBeforeUnmount(() => {
 
         <TabsContent v-if="TDPRINT_SHOW_WHITELISTS" value="website-whitelist" class="mt-2">
           <Card>
-            <CardContent data-tour="website-whitelist" class="grid gap-4">
+            <CardContent class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addOrigin">
                 <div class="grid flex-1 gap-1">
                   <Input
@@ -1735,7 +1724,7 @@ onBeforeUnmount(() => {
 
         <TabsContent v-if="TDPRINT_SHOW_WHITELISTS" value="ip-whitelist" class="mt-2">
           <Card>
-            <CardContent data-tour="ip-whitelist" class="grid gap-4">
+            <CardContent class="grid gap-4">
               <form class="flex items-start gap-2" @submit.prevent="addAllowedIp">
                 <div class="grid flex-1 gap-1">
                   <Input
@@ -1775,7 +1764,7 @@ onBeforeUnmount(() => {
         </TabsContent>
 
         <TabsContent value="updates" class="mt-2">
-          <div data-tour="about">
+          <div>
             <Card>
               <CardContent class="grid gap-5">
                 <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
@@ -1791,10 +1780,6 @@ onBeforeUnmount(() => {
                   </div>
 
                   <div class="flex flex-wrap gap-2 md:shrink-0 md:flex-nowrap md:justify-end">
-                    <Button variant="outline" @click="replayOnboarding">
-                      <CircleHelp class="size-4" />
-                      {{ t('replayOnboarding') }}
-                    </Button>
                     <Button
                       v-if="TDPRINT_SHOW_REPOSITORY_LINKS"
                       variant="outline"
@@ -1899,7 +1884,7 @@ onBeforeUnmount(() => {
         </TabsContent>
 
         <TabsContent value="logs" class="mt-2">
-          <Card data-tour="task-history">
+          <Card>
             <CardHeader class="flex flex-row items-center justify-between pb-3">
               <CardTitle class="text-base"> {{ t('printTasks') }} </CardTitle>
               <div class="flex items-center gap-2">

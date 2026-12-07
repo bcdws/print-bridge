@@ -33,7 +33,6 @@ vi.mock('@/updater', () => ({
   relaunchApp: vi.fn(),
   toUpdateInfo: vi.fn(),
 }));
-vi.mock('@/onboarding', () => ({ useOnboarding: () => ({ replayOnboarding: vi.fn() }) }));
 
 import App from './App.vue';
 import { i18n, setI18nLocale } from '@/i18n';
