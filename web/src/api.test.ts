@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
+vi.mock('@/bridge', () => ({ invoke: mocks.invoke }));
 
 import { runDoctor } from '@/api';
 import type { DoctorReport } from '@/types';
@@ -11,7 +11,7 @@ import type { DoctorReport } from '@/types';
 describe('runDoctor', () => {
   beforeEach(() => mocks.invoke.mockReset());
 
-  it('invokes the Desktop doctor Tauri command without a payload', async () => {
+  it('invokes the doctor command without a payload', async () => {
     const report: DoctorReport = {
       checks: [],
       summary: { pass: 0, warn: 0, fail: 0 },

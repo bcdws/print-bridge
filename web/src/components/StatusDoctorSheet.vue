@@ -13,7 +13,6 @@ import {
 } from 'reka-ui';
 import { runDoctor } from '@/api';
 import { groupDoctorChecks } from '@/doctor-display';
-import { tdprintDoctorReport } from '@/tdprint';
 import { Button } from '@/components/ui/button';
 import type { DoctorReport, DoctorStatus } from '@/types';
 
@@ -42,7 +41,7 @@ async function detect(): Promise<void> {
   callFailed.value = false;
   report.value = null;
   try {
-    report.value = tdprintDoctorReport(await runDoctor());
+    report.value = await runDoctor();
     completedAt.value = new Date();
     emit('status-change', report.value.summary.fail > 0);
   } catch {

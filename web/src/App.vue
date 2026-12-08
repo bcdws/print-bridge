@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Download,
-  ExternalLink,
   FileDown,
-  FileUp,
   Globe,
   Info,
   ListChecks,
@@ -16,43 +14,31 @@ import {
   RefreshCw,
   RotateCw,
   Save,
-  Shuffle,
   SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
-  Unplug,
   X,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { getVersion } from '@tauri-apps/api/app';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import appIcon from '@/assets/app-icon.png';
 import {
-  exportConfigFile,
   fetchPapers,
   fetchPrinters,
   clearTaskHistory,
+  getAppVersion,
   getConfig,
-  getCliIntegrationStatus,
   getTaskHistory,
   getTaskHistoryEvents,
-  importConfigFile,
   isDebugBuild,
-  installCliIntegration,
   printTestPage,
-  previewConfigImport,
+  relaunchApp,
   saveConfig,
-  testRemoteConnection,
-  uninstallCliIntegration,
+  saveFileDialog,
 } from '@/api';
 import type {
   AgentConfig,
-  CliIntegrationStatus,
   EffectivePaper,
-  ExportConfigOptions,
-  ImportPreview,
   PaperInfo,
   PrinterInfo,
   TaskHistoryEvent,
@@ -62,20 +48,16 @@ import type {
 } from '@/types';
 import {
   checkForAppUpdate,
-  downloadAndInstallAppUpdate,
-  relaunchApp,
-  toUpdateInfo,
+  downloadAppUpdate,
   type UpdateInfo,
   type UpdateProgress,
   type UpdateStatus,
 } from '@/updater';
-import type { Update } from '@tauri-apps/plugin-updater';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
@@ -94,18 +76,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import CliIntegrationRow from '@/components/CliIntegrationRow.vue';
 import SettingRow from '@/components/SettingRow.vue';
 import SettingSection from '@/components/SettingSection.vue';
 import StatusDoctorSheet from '@/components/StatusDoctorSheet.vue';
 import { DEFAULT_UI_LANGUAGE, isUiLanguage, setI18nLocale, type UiLanguage } from '@/i18n';
 import { fitWindowToContent, stackedHeight } from '@/window-fit';
 import {
-  TDPRINT_SHOW_CLI,
-  TDPRINT_SHOW_CONFIG_TRANSFER,
-  TDPRINT_SHOW_REMOTE,
   TDPRINT_SHOW_WHITELISTS,
-  TDPRINT_SHOW_REPOSITORY_LINKS,
   diagnosticsFileName,
   uploadDiagnostics,
   errorText,
@@ -118,25 +95,9 @@ const DEFAULT_PAPER: EffectivePaper = {
   width_mm: 60,
   height_mm: 40,
 };
-const DEFAULT_REMOTE_CONFIG: AgentConfig['remote'] = {
-  enabled: false,
-  endpoint_url: null,
-  bearer_token: null,
-  device_id: null,
-  device_name: null,
-  poll_interval_seconds: 10,
-  max_report_retries: 10,
-  history_retention_days: 3,
-};
 
-const GITHUB_REPOSITORY_URL = 'https://github.com/bcdws/print-bridge';
-const GITHUB_RELEASES_URL = 'https://github.com/bcdws/print-bridge/releases';
-/** 上游项目主页，用于保留 Apache-2.0 归属声明。 */
-const UPSTREAM_REPOSITORY_URL = 'https://github.com/vergil-lai/print-bridge';
 const MIN_SERVICE_PORT = 10000;
 const MAX_SERVICE_PORT = 65535;
-const MIN_REMOTE_POLL_INTERVAL_SECONDS = 3;
-const MIN_REMOTE_MAX_REPORT_RETRIES = 1;
 const REQUIRED_LOOPBACK_IP = '127.0.0.1';
 const THEME_STORAGE_KEY = 'printbridge.theme';
 type ThemeMode = 'system' | 'light' | 'dark';
@@ -171,27 +132,11 @@ const clearingTaskHistory = ref(false);
 const confirmingClearTaskHistory = ref(false);
 const saving = ref(false);
 const savingWhitelist = ref(false);
-const exportingConfig = ref(false);
-const importingConfig = ref(false);
-const previewingConfigImport = ref(false);
-const showExportDialog = ref(false);
-const showImportDialog = ref(false);
-const showEmptyPasswordTokenConfirm = ref(false);
-const exportPassword = ref('');
-const importPassword = ref('');
-const importPath = ref('');
-const importPreview = ref<ImportPreview | null>(null);
-const importErrorMessage = ref('');
-const exportOptions = ref<ExportConfigOptions>(defaultExportOptions());
 const testingPrint = ref(false);
-const testingRemote = ref(false);
-const cliIntegrationStatus = ref<CliIntegrationStatus | null>(null);
-const changingCliIntegration = ref(false);
 const activePort = ref<number | null>(null);
 const appVersion = ref('-');
 const updateStatus = ref<UpdateStatus>('idle');
 const updateMessage = ref('');
-const availableUpdate = shallowRef<Update | null>(null);
 const updateInfo = ref<UpdateInfo | null>(null);
 const updateProgress = ref<UpdateProgress>({
   downloadedBytes: 0,
@@ -248,9 +193,6 @@ const navItems = computed<NavItem[]>(() => [
     icon: SlidersHorizontal,
     description: t('pageSettingsDescription'),
   },
-  ...(TDPRINT_SHOW_REMOTE
-    ? [{ value: 'remote', label: t('remote'), icon: Unplug, description: '' }]
-    : []),
   ...(TDPRINT_SHOW_WHITELISTS
     ? [
         { value: 'website-whitelist', label: t('websiteWhitelist'), icon: Globe, description: '' },
@@ -266,9 +208,7 @@ const activeNavItem = computed(
 const pageTitle = computed(() => activeNavItem.value.label);
 const pageDescription = computed(() => activeNavItem.value.description);
 /** 仅在需要显式提交的设置页显示保存按钮。 */
-const showsSaveButton = computed(
-  () => activeTab.value === 'settings' || activeTab.value === 'remote',
-);
+const showsSaveButton = computed(() => activeTab.value === 'settings');
 /** 更新器当前是否正在检查新版本。 */
 const checkingUpdate = computed(() => updateStatus.value === 'checking');
 /** 当前是否正在下载或安装更新。 */
@@ -360,23 +300,6 @@ function normalizeConfig(value: AgentConfig): AgentConfig {
       ...value.printing,
       default_paper: value.printing.default_paper ?? { ...DEFAULT_PAPER },
     },
-    remote: {
-      ...DEFAULT_REMOTE_CONFIG,
-      ...value.remote,
-    },
-  };
-}
-
-function defaultExportOptions(): ExportConfigOptions {
-  return {
-    service_port: true,
-    allowed_origins: true,
-    allowed_ips: true,
-    remote_enabled: true,
-    remote_endpoint_url: true,
-    remote_bearer_token: true,
-    remote_poll_interval_seconds: true,
-    remote_max_report_retries: true,
   };
 }
 
@@ -489,32 +412,6 @@ function setPaperDimension(key: keyof EffectivePaper, value: string | number): v
   }
 }
 
-/** 更新远程任务配置中的可空字符串。 */
-function setRemoteString(
-  key: 'endpoint_url' | 'bearer_token' | 'device_id' | 'device_name',
-  value: string | number,
-): void {
-  if (!config.value) return;
-  const nextValue = String(value).trim();
-  config.value.remote[key] = nextValue || null;
-}
-
-/** 更新远程任务配置中的正整数。 */
-function setRemoteNumber(
-  key: 'poll_interval_seconds' | 'max_report_retries',
-  value: string | number,
-): void {
-  if (!config.value) return;
-  const nextValue = Number(value);
-  if (Number.isInteger(nextValue)) {
-    const minValue =
-      key === 'poll_interval_seconds'
-        ? MIN_REMOTE_POLL_INTERVAL_SECONDS
-        : MIN_REMOTE_MAX_REPORT_RETRIES;
-    config.value.remote[key] = Math.max(minValue, nextValue);
-  }
-}
-
 /** 关闭顶部提示消息。 */
 function dismissMessage(kind: 'error' | 'success'): void {
   if (kind === 'error') {
@@ -524,37 +421,16 @@ function dismissMessage(kind: 'error' | 'success'): void {
   }
 }
 
-function openExportDialog(): void {
-  exportOptions.value = defaultExportOptions();
-  exportPassword.value = '';
-  showEmptyPasswordTokenConfirm.value = false;
-  showExportDialog.value = true;
-}
-
-async function handleExportConfig(): Promise<void> {
-  if (exportOptions.value.remote_bearer_token && exportPassword.value.length === 0) {
-    showEmptyPasswordTokenConfirm.value = true;
-    return;
-  }
-
-  await runExportConfig();
-}
-
-async function confirmEmptyPasswordExport(): Promise<void> {
-  showEmptyPasswordTokenConfirm.value = false;
-  await runExportConfig();
-}
-
 const exportingDiagnostics = ref(false);
 
-/** TdPrint：导出诊断日志（运行环境、最近任务、应用日志），供仓库人员发给开发分析。 */
+/** 导出诊断日志（运行环境、最近任务、应用日志），供仓库人员发给开发分析。 */
 async function downloadDiagnostics(): Promise<void> {
   exportingDiagnostics.value = true;
   errorMessage.value = '';
   successMessage.value = '';
 
   try {
-    const path = await saveDialog({
+    const path = await saveFileDialog({
       defaultPath: diagnosticsFileName(),
       filters: [{ name: 'TdPrint Log', extensions: ['txt'] }],
     });
@@ -571,7 +447,7 @@ async function downloadDiagnostics(): Promise<void> {
 
 const uploadingDiagnostics = ref(false);
 
-/** TdPrint：把诊断日志上传到日志仓库，只在点按钮时上传。 */
+/** 把诊断日志上传到日志仓库，只在点按钮时上传。 */
 async function handleUploadDiagnostics(): Promise<void> {
   uploadingDiagnostics.value = true;
   errorMessage.value = '';
@@ -585,95 +461,6 @@ async function handleUploadDiagnostics(): Promise<void> {
   } finally {
     uploadingDiagnostics.value = false;
   }
-}
-
-async function runExportConfig(): Promise<void> {
-  exportingConfig.value = true;
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    const path = await saveDialog({
-      defaultPath: 'printbridge-config.json',
-      filters: [{ name: 'TdPrint Config', extensions: ['json'] }],
-    });
-    if (!path) return;
-
-    await exportConfigFile(path, exportPassword.value, exportOptions.value);
-    showExportDialog.value = false;
-    successMessage.value = t('configExported');
-  } catch (error) {
-    errorMessage.value = errorText(error, t('exportConfigFailed'));
-  } finally {
-    exportingConfig.value = false;
-  }
-}
-
-function openImportDialog(): void {
-  importPassword.value = '';
-  importPath.value = '';
-  importPreview.value = null;
-  importErrorMessage.value = '';
-  showImportDialog.value = true;
-}
-
-function resetImportPreview(): void {
-  importPreview.value = null;
-  importErrorMessage.value = '';
-}
-
-async function chooseImportFile(): Promise<void> {
-  const path = await openDialog({
-    multiple: false,
-    filters: [{ name: 'TdPrint Config', extensions: ['json'] }],
-  });
-  if (typeof path === 'string') {
-    importPath.value = path;
-    resetImportPreview();
-  }
-}
-
-async function handlePreviewConfigImport(): Promise<void> {
-  if (!importPath.value) return;
-  previewingConfigImport.value = true;
-  importErrorMessage.value = '';
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    importPreview.value = await previewConfigImport(importPath.value, importPassword.value);
-  } catch (error) {
-    importPreview.value = null;
-    importErrorMessage.value = errorText(error, t('importPreviewFailed'));
-  } finally {
-    previewingConfigImport.value = false;
-  }
-}
-
-async function handleImportConfig(): Promise<void> {
-  if (!importPath.value || !importPreview.value) return;
-  importingConfig.value = true;
-  importErrorMessage.value = '';
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    config.value = normalizeConfig(
-      await importConfigFile(importPath.value, importPassword.value, importPreview.value.file_hash),
-    );
-    showImportDialog.value = false;
-    successMessage.value = t('configImported');
-  } catch (error) {
-    importErrorMessage.value = errorText(error, t('importConfigFailed'));
-  } finally {
-    importingConfig.value = false;
-  }
-}
-
-/** 为当前设备生成随机 UUID v4。 */
-function generateRemoteDeviceId(): void {
-  if (!config.value) return;
-  config.value.remote.device_id = crypto.randomUUID();
 }
 
 /** 加载配置、打印机、纸张和任务历史，初始化页面状态。 */
@@ -692,10 +479,10 @@ async function loadConfig(): Promise<void> {
   }
 }
 
-/** 从 Tauri 读取当前桌面应用版本。 */
+/** 读取程序版本号。 */
 async function loadAppVersion(): Promise<void> {
   try {
-    appVersion.value = await getVersion();
+    appVersion.value = await getAppVersion();
   } catch {
     appVersion.value = '-';
   }
@@ -751,7 +538,7 @@ async function handlePrinterChange(value: string): Promise<void> {
   await refreshPapers();
 }
 
-/** 通过 Tauri 保存当前设置；端口变化时重启应用让新监听端口生效。 */
+/** 保存当前设置；端口变化时重启程序让新端口生效。 */
 async function persistConfig(): Promise<void> {
   if (!config.value) return;
   saving.value = true;
@@ -761,9 +548,6 @@ async function persistConfig(): Promise<void> {
   try {
     const savedPort = config.value.service.port;
     const portChanged = activePort.value !== null && savedPort !== activePort.value;
-    if (config.value.remote.enabled) {
-      await testRemoteConnection(config.value);
-    }
     config.value = normalizeConfig(await saveConfig(config.value));
     if (portChanged) {
       if (await isDebugBuild()) {
@@ -782,24 +566,7 @@ async function persistConfig(): Promise<void> {
   }
 }
 
-/** 手动测试远程任务 URL 的 GET/POST 连通性。 */
-async function handleTestRemoteConnection(): Promise<void> {
-  if (!config.value || !config.value.remote.enabled) return;
-  testingRemote.value = true;
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await testRemoteConnection(config.value);
-    successMessage.value = t('remoteConnectionPassed');
-  } catch (error) {
-    errorMessage.value = errorText(error, t('remoteConnectionFailed'));
-  } finally {
-    testingRemote.value = false;
-  }
-}
-
-/** 使用当前 Agent 默认打印设置提交测试校准页。 */
+/** 用当前默认打印设置打一张校准页。 */
 async function handleTestPrint(): Promise<void> {
   if (!config.value || !canTestPrint.value) return;
   testingPrint.value = true;
@@ -900,7 +667,7 @@ async function handleClearTaskHistory(): Promise<void> {
   }
 }
 
-/** 保存白名单，且不提交设置和远程面板中尚未确认的改动。 */
+/** 只保存白名单，不提交设置页里尚未保存的改动。 */
 async function persistWhitelistChanges(
   previousSecurity: AgentConfig['security'],
 ): Promise<boolean> {
@@ -1174,7 +941,6 @@ function formatPaperLabel(paper: PaperInfo): string {
 async function checkForUpdate(): Promise<void> {
   updateStatus.value = 'checking';
   updateMessage.value = '';
-  availableUpdate.value = null;
   updateInfo.value = null;
   updateProgress.value = {
     downloadedBytes: 0,
@@ -1189,8 +955,7 @@ async function checkForUpdate(): Promise<void> {
       return;
     }
 
-    availableUpdate.value = update;
-    updateInfo.value = toUpdateInfo(update);
+    updateInfo.value = update;
     updateStatus.value = 'available';
     updateMessage.value = `${t('updateAvailablePrefix')}${update.version}`;
   } catch (error) {
@@ -1199,9 +964,9 @@ async function checkForUpdate(): Promise<void> {
   }
 }
 
-/** 下载并安装当前可用的更新。 */
+/** 下载当前可用的更新，完成后提示重启。 */
 async function installAvailableUpdate(): Promise<void> {
-  if (!availableUpdate.value) return;
+  if (!updateInfo.value) return;
 
   updateStatus.value = 'downloading';
   updateMessage.value = t('downloadingInstallingUpdate');
@@ -1211,7 +976,7 @@ async function installAvailableUpdate(): Promise<void> {
   };
 
   try {
-    updateProgress.value = await downloadAndInstallAppUpdate(availableUpdate.value, (progress) => {
+    updateProgress.value = await downloadAppUpdate(updateInfo.value.version, (progress) => {
       updateProgress.value = progress;
     });
     updateStatus.value = 'installed';
@@ -1232,69 +997,6 @@ async function restartAfterUpdate(): Promise<void> {
   }
 }
 
-/** 用默认浏览器打开项目仓库。 */
-async function openGitHubRepository(): Promise<void> {
-  try {
-    await openUrl(GITHUB_REPOSITORY_URL);
-  } catch (error) {
-    updateStatus.value = 'error';
-    updateMessage.value = errorText(error, t('openGithubFailed'));
-  }
-}
-
-/** 用默认浏览器打开 GitHub Releases 页面。 */
-async function openReleaseNotes(): Promise<void> {
-  try {
-    await openUrl(GITHUB_RELEASES_URL);
-  } catch (error) {
-    updateStatus.value = 'error';
-    updateMessage.value = errorText(error, t('openReleaseNotesFailed'));
-  }
-}
-
-/** 打开上游开源项目主页，保留 Apache-2.0 归属。 */
-async function openUpstreamRepository(): Promise<void> {
-  try {
-    await openUrl(UPSTREAM_REPOSITORY_URL);
-  } catch (error) {
-    updateStatus.value = 'error';
-    updateMessage.value = errorText(error, t('openGithubFailed'));
-  }
-}
-
-/** 打开 Apache-2.0 许可证全文。 */
-async function openLicenseFile(): Promise<void> {
-  try {
-    await openUrl(`${UPSTREAM_REPOSITORY_URL}/blob/main/LICENSE`);
-  } catch (error) {
-    updateStatus.value = 'error';
-    updateMessage.value = errorText(error, t('openGithubFailed'));
-  }
-}
-
-async function loadCliIntegrationStatus(): Promise<void> {
-  try {
-    cliIntegrationStatus.value = await getCliIntegrationStatus();
-  } catch (error) {
-    errorMessage.value = errorText(error, t('cliOperationFailed'));
-  }
-}
-
-async function changeCliIntegration(action: 'install' | 'uninstall'): Promise<void> {
-  changingCliIntegration.value = true;
-  errorMessage.value = '';
-  successMessage.value = '';
-  try {
-    cliIntegrationStatus.value =
-      action === 'install' ? await installCliIntegration() : await uninstallCliIntegration();
-    successMessage.value = t(action === 'install' ? 'cliInstalled' : 'cliUninstalled');
-  } catch (error) {
-    errorMessage.value = errorText(error, t('cliOperationFailed'));
-  } finally {
-    changingCliIntegration.value = false;
-  }
-}
-
 applyTheme(themeMode.value);
 
 const pageRef = ref<HTMLElement | null>(null);
@@ -1312,7 +1014,6 @@ onMounted(() => {
   }
   void loadConfig();
   void loadAppVersion();
-  if (TDPRINT_SHOW_CLI) void loadCliIntegrationStatus();
 });
 
 onBeforeUnmount(() => {
@@ -1432,24 +1133,6 @@ onBeforeUnmount(() => {
             <Button v-if="showsSaveButton" :disabled="!config || saving" @click="persistConfig">
               <Save class="size-4" />
               {{ saving ? t('saving') : t('save') }}
-            </Button>
-            <Button
-              v-if="TDPRINT_SHOW_CONFIG_TRANSFER"
-              variant="outline"
-              :disabled="!config || exportingConfig"
-              @click="openExportDialog"
-            >
-              <FileDown class="size-4" />
-              {{ t('exportConfig') }}
-            </Button>
-            <Button
-              v-if="TDPRINT_SHOW_CONFIG_TRANSFER"
-              variant="outline"
-              :disabled="!config || importingConfig"
-              @click="openImportDialog"
-            >
-              <FileUp class="size-4" />
-              {{ t('importConfig') }}
             </Button>
           </div>
         </header>
@@ -1689,14 +1372,6 @@ onBeforeUnmount(() => {
                 </div>
               </SettingRow>
             </SettingSection>
-
-            <CliIntegrationRow
-              v-if="TDPRINT_SHOW_CLI && cliIntegrationStatus"
-              :status="cliIntegrationStatus"
-              :loading="changingCliIntegration"
-              @install="changeCliIntegration('install')"
-              @uninstall="changeCliIntegration('uninstall')"
-            />
           </div>
 
           <!-- 任务记录 -->
@@ -1821,24 +1496,6 @@ onBeforeUnmount(() => {
                   </div>
                   <p class="mt-1 text-sm text-muted-foreground">{{ t('aboutDescription') }}</p>
                 </div>
-                <div class="flex shrink-0 flex-wrap justify-end gap-2">
-                  <Button
-                    v-if="TDPRINT_SHOW_REPOSITORY_LINKS"
-                    variant="outline"
-                    @click="openGitHubRepository"
-                  >
-                    <ExternalLink class="size-4" />
-                    GitHub
-                  </Button>
-                  <Button
-                    v-if="TDPRINT_SHOW_REPOSITORY_LINKS"
-                    variant="outline"
-                    @click="openReleaseNotes"
-                  >
-                    <ExternalLink class="size-4" />
-                    {{ t('releaseNotes') }}
-                  </Button>
-                </div>
               </div>
             </div>
 
@@ -1870,7 +1527,7 @@ onBeforeUnmount(() => {
                       {{ checkingUpdate ? t('checking') : t('checkUpdates') }}
                     </Button>
                     <Button
-                      v-if="availableUpdate && updateStatus !== 'installed'"
+                      v-if="updateInfo && updateStatus !== 'installed'"
                       :disabled="installingUpdate"
                       @click="installAvailableUpdate"
                     >
@@ -1910,117 +1567,10 @@ onBeforeUnmount(() => {
             <div data-testid="about-license" class="grid gap-1 px-1 text-xs text-muted-foreground">
               <p>{{ t('licenseNotice') }}</p>
               <p>{{ t('licenseThirdParty') }}</p>
-              <div v-if="TDPRINT_SHOW_REPOSITORY_LINKS" class="flex flex-wrap gap-2 pt-1">
-                <Button variant="outline" size="sm" @click="openUpstreamRepository">
-                  <ExternalLink class="size-4" />
-                  {{ t('upstreamRepository') }}
-                </Button>
-                <Button variant="outline" size="sm" @click="openLicenseFile">
-                  <ExternalLink class="size-4" />
-                  {{ t('viewLicense') }}
-                </Button>
-              </div>
             </div>
           </div>
 
-          <!-- 以下页面在 TdPrint 里隐藏（tdprint.ts 的 TDPRINT_SHOW_* 开关），保留上游代码便于以后开放。 -->
-          <div v-if="TDPRINT_SHOW_REMOTE && activeTab === 'remote'">
-            <Card>
-              <CardContent class="grid gap-5">
-                <div class="flex items-center justify-between gap-3">
-                  <Label for="remote-enabled">{{ t('enableRemoteTasks') }}</Label>
-                  <Switch id="remote-enabled" v-model="config.remote.enabled" />
-                </div>
-                <div class="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-                  <div class="grid min-w-0 gap-2">
-                    <Label for="remote-url">{{ t('taskUrl') }}</Label>
-                    <Input
-                      id="remote-url"
-                      type="url"
-                      placeholder="https://api.example.com/print-task"
-                      :model-value="config.remote.endpoint_url ?? ''"
-                      @update:model-value="setRemoteString('endpoint_url', $event)"
-                    />
-                  </div>
-                  <Button
-                    class="whitespace-nowrap"
-                    variant="outline"
-                    :disabled="!config.remote.enabled || testingRemote"
-                    @click="handleTestRemoteConnection"
-                  >
-                    <RefreshCw class="size-4" :class="{ 'animate-spin': testingRemote }" />
-                    {{ testingRemote ? t('testing') : t('testConnection') }}
-                  </Button>
-                </div>
-
-                <div class="grid gap-2">
-                  <Label for="remote-token">Authorization Bearer Token</Label>
-                  <Input
-                    id="remote-token"
-                    type="password"
-                    autocomplete="off"
-                    :model-value="config.remote.bearer_token ?? ''"
-                    @update:model-value="setRemoteString('bearer_token', $event)"
-                  />
-                </div>
-
-                <div class="grid gap-4 md:grid-cols-2">
-                  <div class="grid gap-2">
-                    <Label for="remote-device-id">Device ID</Label>
-                    <div class="flex gap-2">
-                      <Input
-                        id="remote-device-id"
-                        class="min-w-0 flex-1"
-                        :model-value="config.remote.device_id ?? ''"
-                        @update:model-value="setRemoteString('device_id', $event)"
-                      />
-                      <Button
-                        class="whitespace-nowrap"
-                        variant="outline"
-                        type="button"
-                        @click="generateRemoteDeviceId"
-                      >
-                        <Shuffle class="size-4" />
-                        {{ t('randomGenerate') }}
-                      </Button>
-                    </div>
-                  </div>
-                  <div class="grid gap-2">
-                    <Label for="remote-device-name">Device Name</Label>
-                    <Input
-                      id="remote-device-name"
-                      :model-value="config.remote.device_name ?? ''"
-                      @update:model-value="setRemoteString('device_name', $event)"
-                    />
-                  </div>
-                </div>
-
-                <div class="grid gap-4 md:grid-cols-2">
-                  <div class="grid gap-2">
-                    <Label for="remote-poll-interval">{{ t('pollIntervalSeconds') }}</Label>
-                    <Input
-                      id="remote-poll-interval"
-                      type="number"
-                      :min="MIN_REMOTE_POLL_INTERVAL_SECONDS"
-                      :model-value="config.remote.poll_interval_seconds"
-                      @update:model-value="setRemoteNumber('poll_interval_seconds', $event)"
-                    />
-                  </div>
-                  <div class="grid gap-2">
-                    <Label for="remote-max-retries">{{ t('reportRetries') }}</Label>
-                    <Input
-                      id="remote-max-retries"
-                      type="number"
-                      :min="MIN_REMOTE_MAX_REPORT_RETRIES"
-                      :model-value="config.remote.max_report_retries"
-                      @update:model-value="setRemoteNumber('max_report_retries', $event)"
-                    />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
+          <!-- 白名单页默认隐藏（tdprint.ts 的 TDPRINT_SHOW_WHITELISTS），配置里的白名单照常生效。 -->
           <div v-if="TDPRINT_SHOW_WHITELISTS && activeTab === 'website-whitelist'">
             <Card>
               <CardContent class="grid gap-4">
@@ -2110,172 +1660,6 @@ onBeforeUnmount(() => {
       </div>
     </main>
 
-    <div
-      v-if="showExportDialog"
-      data-window-fit-overlay
-      class="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur-sm"
-    >
-      <Card class="w-full max-w-lg">
-        <CardHeader class="pb-3">
-          <CardTitle class="text-base">{{ t('exportConfig') }}</CardTitle>
-        </CardHeader>
-        <CardContent class="grid gap-4">
-          <div class="grid gap-3">
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.service_port" type="checkbox" />
-              {{ t('localPort') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.allowed_origins" type="checkbox" />
-              {{ t('websiteWhitelist') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.allowed_ips" type="checkbox" />
-              {{ t('ipWhitelist') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.remote_enabled" type="checkbox" />
-              {{ t('remoteTaskSwitch') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.remote_endpoint_url" type="checkbox" />
-              {{ t('remoteTaskUrl') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.remote_bearer_token" type="checkbox" />
-              {{ t('remoteTaskAuthorizationToken') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.remote_poll_interval_seconds" type="checkbox" />
-              {{ t('pollInterval') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="exportOptions.remote_max_report_retries" type="checkbox" />
-              {{ t('reportRetries') }}
-            </label>
-          </div>
-
-          <div class="grid gap-2">
-            <Label for="export-password">{{ t('password') }}</Label>
-            <Input id="export-password" v-model="exportPassword" type="password" />
-          </div>
-
-          <Alert v-if="showEmptyPasswordTokenConfirm" variant="warning">
-            <AlertDescription>
-              {{ t('exportEmptyPasswordWarning') }}
-            </AlertDescription>
-          </Alert>
-
-          <div class="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" :disabled="exportingConfig" @click="showExportDialog = false">
-              {{ t('cancel') }}
-            </Button>
-            <Button
-              v-if="showEmptyPasswordTokenConfirm"
-              variant="outline"
-              :disabled="exportingConfig"
-              @click="confirmEmptyPasswordExport"
-            >
-              {{ t('confirmEmptyPasswordExport') }}
-            </Button>
-            <Button :disabled="exportingConfig" @click="handleExportConfig">
-              {{ exportingConfig ? t('exporting') : t('export') }}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <div
-      v-if="showImportDialog"
-      data-window-fit-overlay
-      class="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4 backdrop-blur-sm"
-    >
-      <div class="flex max-h-full w-full items-center justify-center">
-        <Card class="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col">
-          <CardHeader class="shrink-0 pb-3">
-            <CardTitle class="text-base">{{ t('importConfig') }}</CardTitle>
-          </CardHeader>
-          <CardContent class="flex min-h-0 flex-1 flex-col gap-4">
-            <div class="grid gap-2">
-              <Label for="import-path">{{ t('configFile') }}</Label>
-              <div class="flex gap-2">
-                <Input id="import-path" class="min-w-0 flex-1" :model-value="importPath" readonly />
-                <Button
-                  variant="outline"
-                  :disabled="previewingConfigImport"
-                  @click="chooseImportFile"
-                >
-                  {{ t('choose') }}
-                </Button>
-              </div>
-            </div>
-
-            <div class="grid gap-2">
-              <Label for="import-password">{{ t('password') }}</Label>
-              <Input
-                id="import-password"
-                v-model="importPassword"
-                type="password"
-                @update:model-value="resetImportPreview"
-              />
-            </div>
-
-            <Alert v-if="importErrorMessage" variant="error">
-              <AlertDescription class="min-w-0 break-words">
-                {{ importErrorMessage }}
-              </AlertDescription>
-            </Alert>
-
-            <div
-              v-if="importPreview"
-              class="flex min-h-0 flex-col gap-2 rounded-md border bg-muted/20 p-3"
-            >
-              <div class="shrink-0 text-sm font-medium">{{ t('importChanges') }}</div>
-              <div v-if="importPreview.items.length === 0" class="text-sm text-muted-foreground">
-                {{ t('noImportChanges') }}
-              </div>
-              <div v-else class="grid max-h-[35vh] min-h-0 gap-2 overflow-y-auto pr-1">
-                <div v-for="item in importPreview.items" :key="item.key" class="grid gap-1 text-sm">
-                  <div class="font-medium">{{ item.label }}</div>
-                  <div class="break-words text-muted-foreground">
-                    {{ item.current }} -> {{ item.next }}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex shrink-0 flex-wrap justify-end gap-2">
-              <Button
-                variant="outline"
-                :disabled="previewingConfigImport || importingConfig"
-                @click="showImportDialog = false"
-              >
-                {{ t('cancel') }}
-              </Button>
-              <Button
-                variant="outline"
-                :disabled="!importPath || previewingConfigImport || importingConfig"
-                @click="handlePreviewConfigImport"
-              >
-                {{ previewingConfigImport ? t('previewing') : t('preview') }}
-              </Button>
-              <Button
-                :disabled="
-                  !importPreview ||
-                  importPreview.items.length === 0 ||
-                  previewingConfigImport ||
-                  importingConfig
-                "
-                @click="handleImportConfig"
-              >
-                {{ importingConfig ? t('importing') : t('confirmImport') }}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
     <StatusDoctorSheet v-model:open="doctorOpen" @status-change="doctorNeedsAttention = $event" />
   </div>
 </template>

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@/bridge';
 
 const OVERLAY_SELECTOR = '[data-window-fit-overlay]';
 

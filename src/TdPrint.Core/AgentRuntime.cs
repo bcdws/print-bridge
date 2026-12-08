@@ -102,7 +102,6 @@ public sealed class AgentRuntime : IAsyncDisposable
         });
         Commands.Register("run_doctor", async (_, ct) => (object?)await Task.Run(RunDoctor, ct));
 
-        Commands.Register("get_logs", _ => Tasks.Recent());
         Commands.Register("get_task_history", _ => Tasks.History?.RecentJobs(TaskHistoryLimit) ?? []);
         Commands.Register("get_task_history_events", args => Tasks.History?.EventsForJob(args.GetString("jobId")) ?? []);
         Commands.Register("clear_task_history", _ =>

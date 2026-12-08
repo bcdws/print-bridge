@@ -4,21 +4,6 @@ export interface EffectivePaper {
   height_mm: number;
 }
 
-export type CliIntegrationStatusKind =
-  | 'not_installed'
-  | 'installed'
-  | 'installed_system'
-  | 'stale'
-  | 'conflict'
-  | 'unavailable'
-  | 'unsupported';
-
-export interface CliIntegrationStatus {
-  kind: CliIntegrationStatusKind;
-  command_path: string | null;
-  path_ready: boolean;
-}
-
 export type DoctorStatus = 'PASS' | 'WARN' | 'FAIL';
 
 export interface DoctorCheck {
@@ -39,7 +24,7 @@ export interface DoctorReport {
   summary: DoctorSummary;
 }
 
-/** Tauri UI 和本地 Agent 共享的完整配置。 */
+/** 完整配置，字段与 config.json 一致（snake_case）。remote 只为兼容旧配置保留，界面不读写。 */
 export interface AgentConfig {
   service: {
     host: string;
@@ -95,17 +80,6 @@ export interface PaperInfo {
   height_mm: number;
 }
 
-/** 桌面 UI 展示的最近任务日志记录。 */
-export interface TaskLogEntry {
-  timestamp: string;
-  request_id: string | null;
-  batch_id: string | null;
-  job_id: string | null;
-  origin: string | null;
-  status: string;
-  message: string;
-}
-
 export type TaskHistoryStatus =
   | 'queued'
   | 'downloading'
@@ -139,27 +113,4 @@ export interface TaskHistoryEvent {
   status: TaskHistoryStatus;
   message: string | null;
   occurred_at: string;
-}
-
-export interface ExportConfigOptions {
-  service_port: boolean;
-  allowed_origins: boolean;
-  allowed_ips: boolean;
-  remote_enabled: boolean;
-  remote_endpoint_url: boolean;
-  remote_bearer_token: boolean;
-  remote_poll_interval_seconds: boolean;
-  remote_max_report_retries: boolean;
-}
-
-export interface ImportPreviewItem {
-  key: string;
-  label: string;
-  current: string;
-  next: string;
-}
-
-export interface ImportPreview {
-  file_hash: string;
-  items: ImportPreviewItem[];
 }

@@ -80,7 +80,7 @@ public sealed class AppSettings
     public string Language { get; set; } = "zh-CN";
 }
 
-/// <summary>远程任务（TdPrint 暂不开放），保留字段以便原样读写旧配置。</summary>
+/// <summary>旧版的远程任务配置。TdPrint 不做远程任务，只保留字段，读写旧配置时原样保存。</summary>
 public sealed class RemoteConfig
 {
     public bool Enabled { get; set; }

@@ -4,20 +4,12 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 
-const shim = (name: string) => fileURLToPath(new URL(`./src/shims/${name}.ts`, import.meta.url));
-
-// 界面由 TdPrint.App 的 WebView2 加载：构建产物输出到 App 的 wwwroot，Tauri 模块换成 WebView2 消息通道的 shim。
+// 界面由 TdPrint.App 的 WebView2 加载：构建产物输出到 App 的 wwwroot。
 export default defineConfig({
   base: './',
   plugins: [vue(), tailwindcss()],
   resolve: {
     alias: {
-      '@tauri-apps/api/core': shim('tauri-core'),
-      '@tauri-apps/api/app': shim('tauri-app'),
-      '@tauri-apps/plugin-dialog': shim('tauri-dialog'),
-      '@tauri-apps/plugin-opener': shim('tauri-opener'),
-      '@tauri-apps/plugin-process': shim('tauri-process'),
-      '@tauri-apps/plugin-updater': shim('tauri-updater'),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

@@ -79,9 +79,6 @@ public static class DiagnosticsReport
         Line(report, "默认份数", config.Printing.DefaultCopies.ToString(CultureInfo.InvariantCulture));
         Line(report, "限制", $"文件 {config.Limits.MaxFileSizeMb} MB，批量 {config.Limits.MaxBatchJobs} 个，下载超时 {config.Limits.DownloadTimeoutSeconds} 秒");
         Line(report, "开机自启", config.App.Autostart ? "开启" : "关闭");
-        // 只写远程任务是否启用和地址，不写 Token。
-        Line(report, "远程任务", (config.Remote.Enabled ? "启用" : "关闭")
-            + (config.Remote.EndpointUrl is { } url ? $"（{url}）" : ""));
         report.AppendLine();
     }
 

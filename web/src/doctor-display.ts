@@ -1,6 +1,6 @@
 import type { DoctorCheck } from '@/types';
 
-export type DoctorGroupKey = 'core' | 'printing' | 'remote' | 'other';
+export type DoctorGroupKey = 'core' | 'printing' | 'other';
 
 interface DoctorDescriptor {
   key: string;
@@ -25,19 +25,13 @@ export interface DoctorCheckGroup {
 const DESCRIPTORS: Record<string, DoctorDescriptor> = {
   'config.valid': { key: 'configValid', group: 'core' },
   'data.directory': { key: 'dataDirectory', group: 'core' },
-  'agent.ipc': { key: 'agentIpc', group: 'core' },
   'service.port': { key: 'servicePort', group: 'core' },
   'printing.printers': { key: 'printers', group: 'printing' },
   'printing.default_printer': { key: 'defaultPrinter', group: 'printing' },
   'printing.default_paper': { key: 'defaultPaper', group: 'printing' },
-  'browser.available': { key: 'browser', group: 'printing' },
-  'office.docx': { key: 'docx', group: 'printing' },
-  'office.xlsx': { key: 'xlsx', group: 'printing' },
-  'office.pptx': { key: 'pptx', group: 'printing' },
-  'remote.configuration': { key: 'remoteConfiguration', group: 'remote' },
 };
 
-const GROUP_ORDER: DoctorGroupKey[] = ['core', 'printing', 'remote', 'other'];
+const GROUP_ORDER: DoctorGroupKey[] = ['core', 'printing', 'other'];
 
 export function presentDoctorCheck(check: DoctorCheck): PresentedDoctorCheck {
   const descriptor = DESCRIPTORS[check.code];

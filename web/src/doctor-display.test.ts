@@ -22,12 +22,12 @@ function hasPath(value: unknown, path: string): boolean {
 describe('doctor display mapping', () => {
   it('groups known checks in the designed order', () => {
     const groups = groupDoctorChecks([
-      check('remote.configuration', 'PASS'),
-      check('office.pptx', 'WARN'),
+      check('future.check', 'WARN'),
+      check('printing.default_paper', 'FAIL'),
       check('config.valid', 'PASS'),
     ]);
 
-    expect(groups.map((group) => group.key)).toEqual(['core', 'printing', 'remote']);
+    expect(groups.map((group) => group.key)).toEqual(['core', 'printing', 'other']);
   });
 
   it('keeps unknown checks visible with a technical code', () => {
@@ -44,14 +44,10 @@ describe('doctor display mapping', () => {
     const known = [
       'config.valid',
       'data.directory',
-      'agent.ipc',
       'service.port',
       'printing.printers',
-      'browser.available',
-      'office.docx',
-      'office.xlsx',
-      'office.pptx',
-      'remote.configuration',
+      'printing.default_printer',
+      'printing.default_paper',
       'future.check',
     ];
 

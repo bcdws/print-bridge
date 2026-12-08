@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -12,8 +11,8 @@ using TdPrint.Core.Config;
 namespace TdPrint.App;
 
 /// <summary>
-/// 界面与后端的通道，替代 Tauri 的 invoke。
-/// 前端 <c>web/src/shims/tauri-core.ts</c> 发 <c>{ id, cmd, args }</c>，这里回 <c>{ id, ok, data }</c>
+/// 界面与后端的通道（WebView2 消息）。
+/// 前端 <c>web/src/bridge.ts</c> 发 <c>{ id, cmd, args }</c>，这里回 <c>{ id, ok, data }</c>
 /// 或 <c>{ id, ok: false, error: { kind, message } }</c>（与旧版 CommandError 一致）。
 /// 只接受来自本程序界面（start origin）的消息；管理功能不经过网络端口暴露。
 /// </summary>
@@ -37,22 +36,12 @@ internal sealed class WebBridge
         app.Runtime.Notification += OnNotification;
     }
 
-    /// <summary>需要窗口或系统外壳的命令（对话框、打开链接、重启、版本号、开机自启、窗口贴合内容）。</summary>
+    /// <summary>需要窗口或系统外壳的命令（另存为对话框、重启、版本号、开机自启、窗口贴合内容）。</summary>
     private void RegisterShellCommands()
     {
         var runtime = _app.Runtime;
         _commands.Register("app_version", _ => AppInfo.Version);
         _commands.Register("is_debug_build", _ => AppInfo.IsDebugBuild);
-        _commands.Register("open_url", args =>
-        {
-            var url = args.GetString("url");
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            {
-                throw new CommandException(CommandErrorKind.InvalidInput, "only http(s) urls can be opened");
-            }
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-            return null;
-        });
         _commands.Register("relaunch", async (_, _) =>
         {
             await _app.RelaunchAsync();
@@ -67,9 +56,8 @@ internal sealed class WebBridge
             }
             return null;
         });
-        _commands.Register("dialog_open", args => ShowFileDialog(new OpenFileDialog(), args));
         _commands.Register("dialog_save", args => ShowFileDialog(new SaveFileDialog(), args));
-        // 保存配置后同步开机自启（旧版由 Tauri autostart 插件处理）。
+        // 保存配置后同步开机自启。
         _commands.Register("save_config", args =>
         {
             var saved = runtime.Config.Save(args.Get<AgentConfig>("config"));

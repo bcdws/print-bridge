@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { errorText } from '@/tdprint';
 
 describe('errorText', () => {
-  it('shows the message of a Tauri command error object', () => {
+  it('shows the message of a command error object', () => {
     expect(errorText({ kind: 'Runtime', message: 'paper not found' }, '测试打印失败')).toBe(
       '测试打印失败：paper not found',
     );

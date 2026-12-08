@@ -1,5 +1,5 @@
 import type { App } from 'vue';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@/bridge';
 
 /**
  * 界面里未处理的错误也写进 TdPrint.log（后端命令 log_frontend_error），方便上传日志后排查。

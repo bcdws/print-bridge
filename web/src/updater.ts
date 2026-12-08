@@ -1,5 +1,8 @@
-import { relaunch } from '@tauri-apps/plugin-process';
-import { check, type DownloadEvent, type Update } from '@tauri-apps/plugin-updater';
+/**
+ * 「检查更新」：后端按安装方式选更新源（安装版 Velopack，便携版 GitHub Releases）。
+ * 下载只把新版本放到暂存目录，界面随后调用 relaunchApp，程序退出后完成替换并重新启动。
+ */
+import { invoke, listenBridgeEvent } from '@/bridge';
 
 export type UpdateStatus =
   | 'idle'
@@ -22,52 +25,44 @@ export interface UpdateProgress {
   contentLength: number | null;
 }
 
-export interface DownloadUpdateResult {
-  downloadedBytes: number;
-  contentLength: number | null;
+interface UpdateCheckResult {
+  version: string;
+  current_version: string;
+  date?: string | null;
+  body?: string | null;
 }
 
-/** 检查配置的 Tauri 更新端点是否有可用更新。 */
-export async function checkForAppUpdate(): Promise<Update | null> {
-  return check();
+interface UpdateProgressPayload {
+  downloaded: number;
+  total: number | null;
 }
 
-/** 把 Tauri 更新对象映射成 UI 需要的精简结构。 */
-export function toUpdateInfo(update: Update): UpdateInfo {
+/** 检查是否有新版本，没有时返回 null。 */
+export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
+  const result = await invoke<UpdateCheckResult | null>('update_check');
+  if (!result) return null;
   return {
-    version: update.version,
-    currentVersion: update.currentVersion,
-    date: update.date,
-    body: update.body,
+    version: result.version,
+    currentVersion: result.current_version,
+    date: result.date ?? undefined,
+    body: result.body ?? undefined,
   };
 }
 
-/** 下载并安装更新，同时向 UI 回报字节进度。 */
-export async function downloadAndInstallAppUpdate(
-  update: Update,
+/** 下载并校验指定版本，同时回报字节进度。 */
+export async function downloadAppUpdate(
+  version: string,
   onProgress: (progress: UpdateProgress) => void,
-): Promise<DownloadUpdateResult> {
-  let downloadedBytes = 0;
-  let contentLength: number | null = null;
-
-  await update.downloadAndInstall((event: DownloadEvent) => {
-    if (event.event === 'Started') {
-      downloadedBytes = 0;
-      contentLength = event.data.contentLength ?? null;
-      onProgress({ downloadedBytes, contentLength });
-      return;
-    }
-
-    if (event.event === 'Progress') {
-      downloadedBytes += event.data.chunkLength;
-      onProgress({ downloadedBytes, contentLength });
-    }
+): Promise<UpdateProgress> {
+  let latest: UpdateProgress = { downloadedBytes: 0, contentLength: null };
+  const stop = listenBridgeEvent<UpdateProgressPayload>('update_progress', (payload) => {
+    latest = { downloadedBytes: payload.downloaded, contentLength: payload.total };
+    onProgress(latest);
   });
-
-  return { downloadedBytes, contentLength };
-}
-
-/** 更新安装完成后重启桌面应用。 */
-export function relaunchApp(): Promise<void> {
-  return relaunch();
+  try {
+    await invoke('update_download', { version });
+    return latest;
+  } finally {
+    stop();
+  }
 }

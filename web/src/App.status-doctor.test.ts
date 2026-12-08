@@ -4,34 +4,25 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
-  exportConfigFile: vi.fn(),
   fetchPapers: vi.fn(),
   fetchPrinters: vi.fn(),
   clearTaskHistory: vi.fn(),
+  getAppVersion: vi.fn(),
   getConfig: vi.fn(),
-  getCliIntegrationStatus: vi.fn(),
   getTaskHistory: vi.fn(),
   getTaskHistoryEvents: vi.fn(),
-  importConfigFile: vi.fn(),
   isDebugBuild: vi.fn(),
-  installCliIntegration: vi.fn(),
   printTestPage: vi.fn(),
-  previewConfigImport: vi.fn(),
+  relaunchApp: vi.fn(),
   runDoctor: vi.fn(),
   saveConfig: vi.fn(),
-  testRemoteConnection: vi.fn(),
-  uninstallCliIntegration: vi.fn(),
+  saveFileDialog: vi.fn(),
 }));
 
 vi.mock('@/api', () => api);
-vi.mock('@tauri-apps/api/app', () => ({ getVersion: vi.fn().mockResolvedValue('0.2.6') }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
 vi.mock('@/updater', () => ({
   checkForAppUpdate: vi.fn(),
-  downloadAndInstallAppUpdate: vi.fn(),
-  relaunchApp: vi.fn(),
-  toUpdateInfo: vi.fn(),
+  downloadAppUpdate: vi.fn(),
 }));
 
 import App from './App.vue';
@@ -98,11 +89,7 @@ describe('App status Doctor integration', () => {
     api.fetchPrinters.mockResolvedValue([]);
     api.fetchPapers.mockResolvedValue([]);
     api.getTaskHistory.mockResolvedValue([]);
-    api.getCliIntegrationStatus.mockResolvedValue({
-      kind: 'installed_system',
-      command_path: '/usr/bin/print-bridge',
-      path_ready: true,
-    });
+    api.getAppVersion.mockResolvedValue('0.3.1');
   });
 
   it('opens the sheet and reflects its attention state', async () => {

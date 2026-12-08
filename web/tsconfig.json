@@ -14,13 +14,7 @@
     "noEmit": true,
     "jsx": "preserve",
     "paths": {
-      "@/*": ["./src/*"],
-      "@tauri-apps/api/core": ["./src/shims/tauri-core.ts"],
-      "@tauri-apps/api/app": ["./src/shims/tauri-app.ts"],
-      "@tauri-apps/plugin-dialog": ["./src/shims/tauri-dialog.ts"],
-      "@tauri-apps/plugin-opener": ["./src/shims/tauri-opener.ts"],
-      "@tauri-apps/plugin-process": ["./src/shims/tauri-process.ts"],
-      "@tauri-apps/plugin-updater": ["./src/shims/tauri-updater.ts"]
+      "@/*": ["./src/*"]
     },
 
     /* Linting */

@@ -1,7 +1,7 @@
 /**
- * 替代 `@tauri-apps/api/core`：通过 WebView2 消息通道调用 TdPrint.App 的 WebBridge。
+ * 界面调用后端的唯一通道：WebView2 消息，对端是 TdPrint.App 的 WebBridge.cs。
  * 请求 `{ id, cmd, args }`，回复 `{ id, ok, data }` 或 `{ id, ok: false, error: { kind, message } }`。
- * 失败时 reject 的是 `{ kind, message }` 普通对象，与旧版 Tauri 命令一致，`errorText` 能直接显示。
+ * 失败时 reject 的是 `{ kind, message }` 普通对象，`errorText` 能直接显示。
  * 后端主动推送的事件是 `{ event, payload }`（如下载更新的进度），用 `listenBridgeEvent` 订阅。
  */
 

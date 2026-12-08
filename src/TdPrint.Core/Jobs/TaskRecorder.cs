@@ -4,7 +4,7 @@ using TdPrint.Core.Protocol;
 
 namespace TdPrint.Core.Jobs;
 
-/// <summary>任务状态记录，字段与前端 TaskLogEntry、旧版 activity.rs 一致。</summary>
+/// <summary>任务状态记录，字段与旧版 activity.rs 一致，也是 WebSocket 状态推送的来源。</summary>
 public sealed record TaskLogEntry(
     string Timestamp,
     string? RequestId,
@@ -18,7 +18,7 @@ public sealed record TaskLogEntry(
 public sealed record TaskPrintMetadata(string? PrinterName, string? PaperName, int? Copies);
 
 /// <summary>
-/// 任务状态的唯一出口：写内存日志（最近 500 条，界面「任务」页）、写任务历史，
+/// 任务状态的唯一出口：写内存日志（最近 500 条，测试用来观察状态顺序）、写任务历史，
 /// 并通知 WebSocket 连接（每个连接只推送自己提交的任务）。
 /// </summary>
 public sealed class TaskRecorder(TaskHistoryStore? history, ILogger logger)
