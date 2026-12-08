@@ -96,14 +96,30 @@ public sealed class PrintJobInput
 
     public EffectivePaper? Paper { get; set; }
 
+    /// <summary>面单附加信息，只用于 PDF / 图片任务；旧版调用方不传。</summary>
+    public LabelFooter? Footer { get; set; }
+
     /// <summary>入队前的字段组合校验，与旧版 validate_for_acceptance 一致。返回 null 表示通过。</summary>
-    public JobValidationError? ValidateForAcceptance(long maxFileSizeMb) => Format switch
+    public JobValidationError? ValidateForAcceptance(long maxFileSizeMb) => (Format switch
     {
         SupportedFormat.Raw => ValidateRaw(maxFileSizeMb),
         SupportedFormat.Html => ValidateHtmlFileJob(),
         SupportedFormat.RawHtml => ValidateRawHtml(maxFileSizeMb),
         _ => ValidateFileJob(),
-    };
+    }) ?? ValidateFooter();
+
+    private JobValidationError? ValidateFooter()
+    {
+        if (Footer is null)
+        {
+            return null;
+        }
+        if (Format is SupportedFormat.Raw or SupportedFormat.Html or SupportedFormat.RawHtml || Format.IsOffice())
+        {
+            return JobValidationError.Invalid("footer is only supported for pdf and image jobs");
+        }
+        return Footer.Validate() is { } message ? JobValidationError.Invalid(message) : null;
+    }
 
     private JobValidationError? ValidateRaw(long maxFileSizeMb)
     {

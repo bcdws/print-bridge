@@ -27,7 +27,7 @@ public class ServerMessageTests : IDisposable
     public async Task PingReturnsPongWithTime()
     {
         var reply = await SendAsync("""{"type":"ping","time":123}""");
-        Assert.Equal("""{"type":"pong","time":123,"agent_status":"ready"}""", reply.ToJsonString());
+        Assert.Equal("""{"type":"pong","time":123,"agent_status":"ready","version":"","features":["footer"]}""", reply.ToJsonString());
     }
 
     [Fact]
@@ -110,6 +110,11 @@ public class ServerMessageTests : IDisposable
     [InlineData("""{"format":"html","file_url":"/relative"}""", "html job file_url must be an absolute http or https url")]
     [InlineData("""{"format":"html","file_url":"https://a/b","wait_ms":30001}""", "html wait_ms must be between 0 and 30000")]
     [InlineData("""{"format":"raw-html","html":"  "}""", "raw-html job requires html")]
+    [InlineData("""{"format":"raw","data_base64":"XlhB","footer":{"title":"A"}}""", "footer is only supported for pdf and image jobs")]
+    [InlineData("""{"format":"pdf","file_url":"https://a/b","footer":{}}""", "footer requires title or rows")]
+    [InlineData("""{"format":"pdf","file_url":"https://a/b","footer":{"rows":[["A"]],"font_size_pt":30}}""", "footer.font_size_pt must be between 6 and 24")]
+    [InlineData("""{"format":"pdf","file_url":"https://a/b","footer":{"columns":["SKU","Location"],"rows":[["A"]]}}""", "footer.rows: each row must have as many cells as footer.columns")]
+    [InlineData("""{"format":"image","file_url":"https://a/b","footer":{"rows":[["1","2","3","4","5"]]}}""", "footer.rows: each row must have 1 to 4 cells")]
     public async Task InvalidJobFieldsAreRejected(string fields, string message)
     {
         var job = JsonNode.Parse(fields)!.AsObject();

@@ -57,15 +57,31 @@ public static class ImagePdf
         {
             throw new DocumentException("纸张尺寸必须大于 0");
         }
-        var picture = DocumentFormats.Detect(image) switch
-        {
-            DocumentFormat.Jpeg => JpegImage(image),
-            DocumentFormat.Png => PngImage(image),
-            _ => throw new DocumentException("不是 PNG 或 JPEG 图片"),
-        };
+        return Build(Decode(image), widthMm * PointsPerMm, heightMm * PointsPerMm);
+    }
 
-        var pageWidth = widthMm * PointsPerMm;
-        var pageHeight = heightMm * PointsPerMm;
+    /// <summary>
+    /// 页面就是图片本身（1 像素 = 1 pt，超出 PDF 页面上限时等比缩小），给面单合成当源页面用，合成时再按纸张缩放。
+    /// </summary>
+    public static byte[] CreateNative(byte[] image)
+    {
+        var picture = Decode(image);
+        var scale = Math.Min(1.0, MaxPagePoints / Math.Max(picture.Width, picture.Height));
+        return Build(picture, picture.Width * scale, picture.Height * scale);
+    }
+
+    /// <summary>PDF 页面边长上限（200 英寸）。</summary>
+    private const double MaxPagePoints = 14_400;
+
+    private static Picture Decode(byte[] image) => DocumentFormats.Detect(image) switch
+    {
+        DocumentFormat.Jpeg => JpegImage(image),
+        DocumentFormat.Png => PngImage(image),
+        _ => throw new DocumentException("不是 PNG 或 JPEG 图片"),
+    };
+
+    private static byte[] Build(Picture picture, double pageWidth, double pageHeight)
+    {
         var scale = Math.Min(pageWidth / picture.Width, pageHeight / picture.Height);
         var drawWidth = picture.Width * scale;
         var drawHeight = picture.Height * scale;

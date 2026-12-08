@@ -90,7 +90,7 @@ public sealed class PrintWorker(
         string? pdf = null;
         try
         {
-            pdf = PreparePdf(downloaded, job.Format, options);
+            pdf = PreparePdf(downloaded, job.Format, options, job.Footer);
             await SubmitPdfAsync(queued, options, pdf, cancellationToken);
         }
         finally
@@ -124,8 +124,11 @@ public sealed class PrintWorker(
         recorder.Record(queued, JobStatus.Submitted, "submitted to system print queue", Metadata(options));
     }
 
-    /// <summary>核对文件内容与声明的格式；图片转成纸张大小的 PDF。返回带 .pdf 扩展名的新文件。</summary>
-    private static string PreparePdf(string downloaded, SupportedFormat expected, PrintOptions options)
+    /// <summary>
+    /// 核对文件内容与声明的格式；图片转成纸张大小的 PDF；带附加信息时合成为「面单 + 下方文字」的纸张大小页面。
+    /// 返回带 .pdf 扩展名的新文件。
+    /// </summary>
+    private static string PreparePdf(string downloaded, SupportedFormat expected, PrintOptions options, LabelFooter? footer)
     {
         var actual = DocumentFormats.Detect(downloaded)
             ?? throw new JobFailedException($"文件不是 PDF、PNG 或 JPEG（任务声明为 {expected.Name()}），请检查 file_url 指向的文件");
@@ -142,7 +145,14 @@ public sealed class PrintWorker(
             throw new JobFailedException($"文件格式不一致：任务声明为 {expected.Name()}，实际文件是 {actual.ToString().ToLowerInvariant()}");
         }
         var pdf = Path.ChangeExtension(downloaded, ".pdf");
-        if (actual == DocumentFormat.Pdf)
+        if (footer is not null)
+        {
+            var source = actual == DocumentFormat.Pdf
+                ? File.ReadAllBytes(downloaded)
+                : ImagePdf.CreateNative(File.ReadAllBytes(downloaded));
+            File.WriteAllBytes(pdf, LabelComposer.Compose(source, footer, options.WidthMm, options.HeightMm));
+        }
+        else if (actual == DocumentFormat.Pdf)
         {
             File.Copy(downloaded, pdf, overwrite: true);
         }

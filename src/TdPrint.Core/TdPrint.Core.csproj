@@ -18,6 +18,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 面单附加信息合成（Documents/LabelComposer）。PDFsharp 从 6.5 起改为 AGPL 并在运行时校验许可证，
+         固定在最后一个 MIT 版本 6.2.4，不要升级。 -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <!-- PDFsharp 依赖的 Pkcs 8.0.1 有已知漏洞，显式升级。 -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <!-- 渲染面单第一页找出内容区域，裁掉空白（Documents/PdfContentBounds，P/Invoke pdfium.dll）。 -->
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8165" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 固定访问令牌在构建时由环境变量 TDPRINT_AUTH_TOKEN 注入（CI 取 Secret），不写进源码。 -->
     <AssemblyMetadata Include="TdPrintAuthToken" Value="$(TDPRINT_AUTH_TOKEN)" />
     <!-- 上传日志到私有仓库 bcdws/tdprint-logs 的令牌，由环境变量 TDPRINT_LOG_UPLOAD_TOKEN 注入；没有时「上传日志」提示改用下载。 -->

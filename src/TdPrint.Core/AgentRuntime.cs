@@ -32,7 +32,7 @@ public sealed class AgentRuntime : IAsyncDisposable
         Queue = new PrintQueue();
         Tasks = new TaskRecorder(history, loggerFactory.CreateLogger<TaskRecorder>());
         Worker = new PrintWorker(config, Queue, Printing, new FileDownloader(), Tasks, loggerFactory.CreateLogger<PrintWorker>());
-        Server = new AgentServer(config, Printing, Queue, Tasks, loggerFactory.CreateLogger<AgentServer>());
+        Server = new AgentServer(config, Printing, Queue, Tasks, loggerFactory.CreateLogger<AgentServer>(), environment.AppVersion);
         Commands = new CommandRouter();
         RegisterCommands();
     }

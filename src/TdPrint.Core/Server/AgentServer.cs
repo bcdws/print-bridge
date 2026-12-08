@@ -27,8 +27,12 @@ public sealed class AgentServer(
     PrintService printing,
     PrintQueue queue,
     TaskRecorder recorder,
-    ILogger logger) : IAsyncDisposable
+    ILogger logger,
+    string appVersion = "") : IAsyncDisposable
 {
+    /// <summary>pong 里告诉调用方本版支持的可选功能；调用方据此决定是否发送新字段（旧版会忽略不认识的字段）。</summary>
+    public static readonly string[] Features = ["footer"];
+
     private WebApplication? _app;
 
     public int? ListeningPort { get; private set; }
@@ -239,6 +243,8 @@ public sealed class AgentServer(
                     ["type"] = "pong",
                     ["time"] = RequiredInt64(message, "time"),
                     ["agent_status"] = "ready",
+                    ["version"] = appVersion,
+                    ["features"] = new JsonArray([.. Features.Select(feature => (JsonNode?)feature)]),
                 },
                 "get_printers_list" => await PrintersListAsync(RequiredString(message, "request_id"), cancellationToken),
                 "get_printer_info" => await PrinterInfoAsync(RequiredString(message, "request_id"), RequiredString(message, "printer_name"), cancellationToken),
