@@ -1,6 +1,6 @@
 # AGENTS.md
 
-TdPrint：Windows 本地打印助手。.NET 10 重写旧版 Tauri/Rust 项目（`bcdws/print-bridge`），**只移植现有功能**，协议、配置、界面保持兼容。进度和待办见 `docs/handoff.md`，开工前先读。
+TdPrint：Windows 本地打印助手。.NET 10 重写旧版 Tauri/Rust 项目（`bcdws/print-bridge`），**只移植现有功能**，协议、配置、界面保持兼容。进度和待办见 `docs/handoff.md`，开工前先读；协议见 `docs/protocol.md`，改协议时同步更新。
 
 ## 结构
 
